@@ -17,6 +17,9 @@ function createDb() {
   db.pragma("foreign_keys = ON");
   migrate(db);
   seedIfNeeded(db);
+  db.prepare(
+    "UPDATE settings SET tagline = ? WHERE tagline = ?",
+  ).run("Emotion Code healing", "Gentle Emotion Code healing for a lighter heart.");
   return db;
 }
 

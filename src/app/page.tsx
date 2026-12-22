@@ -32,10 +32,9 @@ export default function HomePage() {
     <ClientShell>
       <section className="heart-cover mb-6 flex flex-col justify-end p-6 md:p-10">
         <div className="max-w-xl rounded-[1.6rem] bg-[rgba(255,250,245,0.78)] p-5 backdrop-blur-md md:p-7">
-          <p className="mb-2 text-xs uppercase tracking-[0.22em] text-[var(--gold-deep)]">Emotion Code healing</p>
           <h1 className="serif mb-3 text-5xl leading-none md:text-6xl">Heart Remedy</h1>
           <p className="mb-5 text-lg text-[var(--muted)]">
-            {data?.profile.tagline ?? "Gentle Emotion Code healing for a lighter heart."}
+            {data?.profile.tagline ?? "Emotion Code healing"}
           </p>
           <div className="flex flex-wrap gap-3">
             <Link href="/book" className="btn btn-primary">

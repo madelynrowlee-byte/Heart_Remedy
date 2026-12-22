@@ -73,7 +73,7 @@ export function seedAll(db: Database.Database) {
     ).run(
       "Madelyn Rowley",
       "Heart Remedy",
-      "Gentle Emotion Code healing for a lighter heart.",
+      "Emotion Code healing",
       "Heart Remedy is a calm place to release trapped emotions and return to the ease your heart already knows. Through the Emotion Code, Madelyn helps you find and let go of emotions stored in the body, so you can feel clearer, softer, and more like yourself.",
       "(801) 555-0199",
       "madelyn@heartremedy.example",
