@@ -1,0 +1,95 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { PractitionerShell } from "@/components/PractitionerShell";
+import { api } from "@/components/api";
+import { useLive } from "@/components/useLive";
+import { formatMoney } from "@/lib/money";
+import { formatDisplayTime } from "@/lib/time";
+import { Booking, ClientSummary, NotificationItem } from "@/lib/types";
+
+type Dashboard = {
+  cutoff: { message: string; active: boolean };
+  clients: ClientSummary[];
+  todayBookings: Booking[];
+  upcoming: Booking[];
+  notifications: NotificationItem[];
+};
+
+export default function PractitionerDashboardPage() {
+  const [data, setData] = useState<Dashboard | null>(null);
+
+  const load = useCallback(() => {
+    api<Dashboard>("/api/practitioner?view=dashboard").then(setData).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+  useLive(load);
+
+  const owed = data?.clients.filter((client) => client.balanceCents > 0) ?? [];
+
+  return (
+    <PractitionerShell>
+      <div className="mb-4 rounded-2xl bg-[var(--cream)] p-4 text-sm">{data?.cutoff.message}</div>
+      <div className="mb-5 grid gap-3 md:grid-cols-3">
+        <article className="card p-4">
+          <div className="label">Clients</div>
+          <div className="serif text-4xl">{data?.clients.length ?? 0}</div>
+        </article>
+        <article className="card p-4">
+          <div className="label">Today</div>
+          <div className="serif text-4xl">{data?.todayBookings.length ?? 0}</div>
+        </article>
+        <article className="card p-4">
+          <div className="label">Open balances</div>
+          <div className="serif text-4xl">{owed.length}</div>
+        </article>
+      </div>
+
+      <section className="card mb-5 p-5">
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="serif text-2xl">Upcoming sessions</h2>
+          <Link href="/practitioner/availability" className="text-sm muted">
+            Edit availability
+          </Link>
+        </div>
+        <div className="grid gap-2">
+          {(data?.upcoming ?? []).map((booking) => {
+            const client = data?.clients.find((item) => item.id === booking.clientId);
+            return (
+              <Link key={booking.id} href={`/practitioner/clients/${booking.clientId}`} className="flex items-center justify-between rounded-2xl bg-white/70 px-3 py-3 no-underline">
+                <div>
+                  <div>{client?.name ?? "Client"}</div>
+                  <div className="text-sm muted">
+                    {booking.localDate} · {formatDisplayTime(booking.localTime)} · {booking.format === "phone" ? "Phone" : "In person"}
+                  </div>
+                </div>
+                <span className="chip">Open</span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="card p-5">
+        <h2 className="serif mb-3 text-2xl">Recent alerts</h2>
+        <div className="grid gap-2">
+          {(data?.notifications ?? []).map((item) => (
+            <div key={item.id} className="rounded-2xl bg-white/70 px-3 py-3">
+              <div>{item.title}</div>
+              <div className="text-sm muted">{item.body}</div>
+            </div>
+          ))}
+        </div>
+        {owed[0] ? (
+          <p className="mt-4 text-sm muted">
+            {owed[0].name} currently owes {formatMoney(owed[0].balanceCents)}.
+          </p>
+        ) : null}
+      </section>
+    </PractitionerShell>
+  );
+}

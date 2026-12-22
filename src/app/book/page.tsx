@@ -1,0 +1,242 @@
+"use client";
+
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { ClientShell } from "@/components/ClientShell";
+import { CalendarActions } from "@/components/CalendarActions";
+import { api } from "@/components/api";
+import { formatMoney } from "@/lib/money";
+import { smsHref } from "@/lib/phone";
+import { formatDisplayDate, formatShortDate } from "@/lib/time";
+import { Service, SessionFormat, Slot } from "@/lib/types";
+
+type HomeData = {
+  profile: { phone: string; practitionerName: string };
+  services: Service[];
+  cutoff: { message: string; active: boolean };
+};
+
+type DateInfo = { date: string; slotCount: number; lockedByCutoff: boolean };
+
+export default function BookPage() {
+  const [home, setHome] = useState<HomeData | null>(null);
+  const [serviceId, setServiceId] = useState("");
+  const [format, setFormat] = useState<SessionFormat>("phone");
+  const [dates, setDates] = useState<DateInfo[]>([]);
+  const [date, setDate] = useState("");
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [time, setTime] = useState("");
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [usePackageCredit, setUsePackageCredit] = useState(false);
+  const [error, setError] = useState("");
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const [result, setResult] = useState<{ bookingId: string; accessCode: string; clientName: string } | null>(null);
+
+  const service = useMemo(() => home?.services.find((item) => item.id === serviceId) ?? null, [home, serviceId]);
+
+  useEffect(() => {
+    api<HomeData>("/api/public?view=home").then((data) => {
+      setHome(data);
+      setServiceId(data.services[0]?.id ?? "");
+    });
+    api<{ client: { name: string; email: string; phone: string } | null }>("/api/auth").then((auth) => {
+      if (auth.client) {
+        setName(auth.client.name);
+        setEmail(auth.client.email);
+        setPhone(auth.client.phone);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!serviceId) return;
+    api<{ dates: DateInfo[] }>(`/api/public?view=availability&serviceId=${serviceId}`).then((data) => {
+      setDates(data.dates);
+      const firstOpen = data.dates.find((item) => item.slotCount > 0);
+      setDate(firstOpen?.date ?? "");
+    });
+  }, [serviceId]);
+
+  useEffect(() => {
+    if (!serviceId || !date) {
+      setSlots([]);
+      return;
+    }
+    setSlotsLoading(true);
+    api<{ slots: Slot[] }>(`/api/public?view=availability&serviceId=${serviceId}&date=${date}`)
+      .then((data) => {
+        setSlots(data.slots);
+        setTime(data.slots[0]?.time ?? "");
+      })
+      .finally(() => setSlotsLoading(false));
+  }, [serviceId, date]);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError("");
+    try {
+      const booked = await api<{ bookingId: string; accessCode: string; clientName: string }>("/api/public", {
+        method: "POST",
+        body: JSON.stringify({ serviceId, date, time, format, name, email, phone, usePackageCredit }),
+      });
+      setResult(booked);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not book that time.");
+    }
+  }
+
+  if (result) {
+    return (
+      <ClientShell>
+        <section className="card mx-auto max-w-2xl p-6">
+          <h1 className="serif mb-2 text-4xl">You are booked, {result.clientName.split(" ")[0]}</h1>
+          <p className="mb-4 muted">
+            Your session is saved. Keep this access code so you can return to your receipts and balance:{" "}
+            <strong>{result.accessCode}</strong>
+          </p>
+          <CalendarActions bookingId={result.bookingId} />
+          {format === "in_person" ? (
+            <a
+              className="btn btn-primary mt-4"
+              href={smsHref(
+                home?.profile.phone ?? "",
+                `Hi Madelyn, I just booked an in-person Emotion Code session for ${formatDisplayDate(date)} at ${time}. I would like to work out the details with you.`,
+              )}
+            >
+              Text Madelyn about in-person details
+            </a>
+          ) : null}
+        </section>
+      </ClientShell>
+    );
+  }
+
+  return (
+    <ClientShell>
+      <section className="mb-5">
+        <h1 className="serif text-4xl">Book with Madelyn</h1>
+        <p className="muted">{home?.cutoff.message}</p>
+      </section>
+
+      <form className="grid min-w-0 gap-4" onSubmit={onSubmit}>
+        <div className="grid min-w-0 gap-3 md:grid-cols-3">
+          {(home?.services ?? []).map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              onClick={() => setServiceId(item.id)}
+              className={`card min-w-0 p-4 text-left ${serviceId === item.id ? "ring-2 ring-[var(--rose)]" : ""}`}
+            >
+              <div className="serif text-2xl">{item.name}</div>
+              <div className="mt-1 text-sm muted">{item.description}</div>
+              <div className="mt-3 serif text-2xl">{formatMoney(item.priceCents)}</div>
+              {item.compareAtCents ? (
+                <div className="text-sm text-[var(--sage-deep)]">Save {formatMoney(item.compareAtCents - item.priceCents)}</div>
+              ) : null}
+            </button>
+          ))}
+        </div>
+
+        <div className="card p-5">
+          <h2 className="serif mb-3 text-2xl">How would you like to meet?</h2>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={`btn ${format === "phone" ? "btn-primary" : "btn-secondary"}`} onClick={() => setFormat("phone")}>
+              Over the Phone
+            </button>
+            <button
+              type="button"
+              className={`btn ${format === "in_person" ? "btn-primary" : "btn-secondary"}`}
+              onClick={() => setFormat("in_person")}
+            >
+              In Person
+            </button>
+          </div>
+          {format === "in_person" ? (
+            <div className="mt-4 max-w-full rounded-2xl bg-[var(--cream)] p-4 text-sm leading-6 break-words">
+              Based on distance, in-person sessions may not be possible or may include an additional travel charge.
+              Text Madelyn to work out the details — if you are nearby, it will work. You can still reserve this time
+              now, even if you have not heard back yet.
+              <div className="mt-3">
+                <a
+                  className="btn btn-gold text-sm"
+                  href={smsHref(
+                    home?.profile.phone ?? "",
+                    "Hi Madelyn, I would like to book an in-person Emotion Code session and work out the details with you.",
+                  )}
+                >
+                  Text Madelyn
+                </a>
+              </div>
+            </div>
+          ) : null}
+        </div>
+
+        <div className="card min-w-0 overflow-hidden p-5">
+          <h2 className="serif mb-3 text-2xl">Choose a day</h2>
+          <div className="flex max-w-full gap-2 overflow-x-auto pb-2">
+            {dates.map((item) => (
+              <button
+                type="button"
+                key={item.date}
+                disabled={item.slotCount === 0}
+                onClick={() => setDate(item.date)}
+                className={`min-w-24 rounded-2xl border px-3 py-3 text-sm ${
+                  date === item.date ? "border-[var(--rose)] bg-[var(--blush)]" : "border-[var(--line)] bg-white/70"
+                } ${item.slotCount === 0 ? "opacity-45" : ""}`}
+              >
+                <div>{formatShortDate(item.date)}</div>
+                <div className="text-xs muted">
+                  {item.lockedByCutoff ? "Closed after 9 PM" : item.slotCount ? `${item.slotCount} times` : "Unavailable"}
+                </div>
+              </button>
+            ))}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {slots.map((slot) => (
+              <button
+                type="button"
+                key={slot.time}
+                onClick={() => setTime(slot.time)}
+                className={`btn text-sm ${time === slot.time ? "btn-primary" : "btn-secondary"}`}
+              >
+                {slot.label}
+              </button>
+            ))}
+            {slotsLoading ? <p className="muted">Loading open times...</p> : null}
+            {!slotsLoading && !slots.length ? <p className="muted">No open times on this day.</p> : null}
+          </div>
+        </div>
+
+        <div className="card grid gap-4 p-5 md:grid-cols-2">
+          <label className="field">
+            <span>Your name</span>
+            <input value={name} onChange={(event) => setName(event.target.value)} required />
+          </label>
+          <label className="field">
+            <span>Phone</span>
+            <input value={phone} onChange={(event) => setPhone(event.target.value)} />
+          </label>
+          <label className="field md:col-span-2">
+            <span>Email</span>
+            <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          {service?.kind === "individual" ? (
+            <label className="flex items-center gap-2 text-sm md:col-span-2">
+              <input type="checkbox" checked={usePackageCredit} onChange={(event) => setUsePackageCredit(event.target.checked)} />
+              Use a remaining package session if I have one
+            </label>
+          ) : (
+            <p className="text-sm muted md:col-span-2">
+              This package reserves your first session now. Remaining sessions can be booked later from your account.
+            </p>
+          )}
+          {error ? <p className="text-sm text-[var(--rose-deep)] md:col-span-2">{error}</p> : null}
+          <button className="btn btn-primary md:col-span-2" type="submit" disabled={!time}>
+            Reserve this time
+          </button>
+        </div>
+      </form>
+    </ClientShell>
+  );
+}

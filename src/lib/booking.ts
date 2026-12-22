@@ -1,0 +1,143 @@
+import { assertSlotAvailable } from "./availability";
+import { bumpSync, getDb, newId, nowIso } from "./db";
+import {
+  createNotification,
+  findClientByContact,
+  generateAccessCode,
+  getClient,
+  getService,
+  getSettings,
+  listPackages,
+  maybeSendWebhook,
+} from "./store";
+import { SessionFormat } from "./types";
+import { localDate } from "./time";
+
+export type BookInput = {
+  serviceId: string;
+  date: string;
+  time: string;
+  format: SessionFormat;
+  name: string;
+  email: string;
+  phone: string;
+  clientId?: string;
+  usePackageCredit?: boolean;
+  practitionerOverride?: boolean;
+};
+
+export function createBooking(input: BookInput) {
+  const service = getService(input.serviceId);
+  if (!service || (!service.enabled && !input.practitionerOverride)) {
+    throw new Error("That service is not available.");
+  }
+  if (input.format === "phone" && !service.allowPhone) {
+    throw new Error("This service is not offered over the phone.");
+  }
+  if (input.format === "in_person" && !service.allowInPerson) {
+    throw new Error("This service is not offered in person.");
+  }
+
+  const slot = assertSlotAvailable(
+    input.date,
+    input.time,
+    service.durationMinutes,
+    Boolean(input.practitionerOverride),
+  );
+
+  const db = getDb();
+  const settings = getSettings();
+  const result = db.transaction(() => {
+    let client = input.clientId ? getClient(input.clientId) : findClientByContact(input.email, input.phone);
+    let createdClient = false;
+    if (!client) {
+      if (!input.name.trim() || (!input.email.trim() && !input.phone.trim())) {
+        throw new Error("Please share your name and a phone number or email.");
+      }
+      const id = newId();
+      db.prepare(
+        `INSERT INTO clients (id, name, email, phone, access_code, start_date, notes, is_sample, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, '', 0, ?)`,
+      ).run(
+        id,
+        input.name.trim(),
+        input.email.trim(),
+        input.phone.trim(),
+        generateAccessCode(),
+        localDate(settings.timezone),
+        nowIso(),
+      );
+      client = getClient(id);
+      createdClient = true;
+    }
+    if (!client) throw new Error("Could not save the client.");
+
+    let packagePurchaseId: string | null = null;
+    let chargeCents = 0;
+    let chargeDescription = service.name;
+
+    if (service.kind === "package") {
+      packagePurchaseId = newId();
+      db.prepare(
+        `INSERT INTO package_purchases (id, client_id, service_id, sessions_total, sessions_used, price_cents, created_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?)`,
+      ).run(packagePurchaseId, client.id, service.id, service.sessionCount, service.priceCents, nowIso());
+      chargeCents = service.priceCents;
+      chargeDescription = `${service.name} · first session scheduled`;
+    } else if (input.usePackageCredit) {
+      const credit = listPackages(client.id).find((pack) => pack.sessionsUsed < pack.sessionsTotal);
+      if (!credit) throw new Error("No package sessions remaining.");
+      packagePurchaseId = credit.id;
+      db.prepare("UPDATE package_purchases SET sessions_used = sessions_used + 1 WHERE id = ?").run(credit.id);
+      chargeDescription = `${service.name} · package session`;
+    } else {
+      chargeCents = service.priceCents;
+    }
+
+    const bookingId = newId();
+    db.prepare(
+      `INSERT INTO bookings (
+        id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
+        format, status, reminder_offsets, is_sample, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?)`,
+    ).run(
+      bookingId,
+      client.id,
+      service.id,
+      packagePurchaseId,
+      slot.startsAt,
+      slot.endsAt,
+      slot.date,
+      slot.time,
+      input.format,
+      nowIso(),
+    );
+
+    if (chargeCents > 0) {
+      db.prepare(
+        `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
+         VALUES (?, ?, 'charge', ?, ?, '', ?, ?, ?)`,
+      ).run(newId(), client.id, chargeCents, chargeDescription, bookingId, packagePurchaseId, nowIso());
+    }
+
+    return { client, bookingId, createdClient };
+  })();
+
+  bumpSync();
+  createNotification({
+    kind: "booking",
+    title: `${result.client.name} booked a session`,
+    body: `${service.name} on ${input.date} at ${input.time} · ${input.format === "phone" ? "Over the Phone" : "In Person"}`,
+    clientId: result.client.id,
+  });
+  void maybeSendWebhook({
+    type: "booking",
+    clientName: result.client.name,
+    phone: result.client.phone,
+    date: input.date,
+    time: input.time,
+    format: input.format,
+  });
+
+  return result;
+}
