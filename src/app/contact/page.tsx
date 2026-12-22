@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AddToHomeScreen } from "@/components/AddToHomeScreen";
 import { ClientShell } from "@/components/ClientShell";
 import { SealBadge } from "@/components/SealBadge";
 import { api } from "@/components/api";
@@ -57,6 +58,9 @@ export default function ContactPage() {
           </a>
         </div>
       </section>
+      <div className="mx-auto mt-5 max-w-2xl">
+        <AddToHomeScreen />
+      </div>
     </ClientShell>
   );
 }

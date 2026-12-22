@@ -27,7 +27,7 @@ export function ClientShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen pb-4">
       <header className="page-shell flex items-center justify-between gap-3 py-4">
         <Link href="/" className="flex items-center gap-3 no-underline">
-          <img src="/icons/icon-192.png" alt="" className="h-11 w-11 rounded-full object-cover" />
+          <img src="/icons/icon-192.png" alt="" className="h-11 w-11 rounded-[0.9rem] object-cover" />
           <div>
             <div className="serif text-2xl leading-none">Heart Remedy</div>
             <div className="text-xs tracking-[0.16em] uppercase text-[var(--muted)]">Emotion Code</div>

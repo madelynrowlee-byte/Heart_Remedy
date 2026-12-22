@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AddToHomeScreen } from "@/components/AddToHomeScreen";
 import { ClientShell } from "@/components/ClientShell";
 import { SealBadge } from "@/components/SealBadge";
 import { api } from "@/components/api";
@@ -88,6 +89,8 @@ export default function HomePage() {
           </article>
         ))}
       </section>
+
+      <AddToHomeScreen />
 
       <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
         <div>

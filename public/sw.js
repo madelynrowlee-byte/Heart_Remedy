@@ -1,4 +1,4 @@
-const CACHE = "heart-remedy-v1";
+const CACHE = "heart-remedy-v2";
 const PRECACHE = [
   "/",
   "/book",
@@ -7,8 +7,13 @@ const PRECACHE = [
   "/heart-cover.jpg",
   "/seal.svg",
   "/manifest.webmanifest",
+  "/manifest.json",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
+  "/icons/icon-maskable-512.png",
+  "/icons/apple-touch-icon.png",
+  "/icons/favicon-32.png",
+  "/icons/favicon-64.png",
 ];
 
 self.addEventListener("install", (event) => {
