@@ -77,7 +77,42 @@ export default function SettingsPage() {
                 load();
               }}
             >
-              Use default SVG seal
+              Use official seal
+            </button>
+          </div>
+        </div>
+        <div className="flex items-center gap-4">
+          <img
+            src={settings.photoPath || "/profile/madelyn-profile.jpg"}
+            alt="Madelyn Rowley"
+            className="h-auto w-24 rounded-2xl shadow-md"
+          />
+          <div className="grid gap-2">
+            <label className="btn btn-secondary text-sm">
+              Upload profile photo
+              <input
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={async (event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  const form = new FormData();
+                  form.append("photo", file);
+                  await api("/api/practitioner", { method: "POST", body: form });
+                  load();
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="btn btn-secondary text-sm"
+              onClick={async () => {
+                await api("/api/practitioner", { method: "POST", body: JSON.stringify({ action: "resetPhoto" }) });
+                load();
+              }}
+            >
+              Use default photo
             </button>
           </div>
         </div>

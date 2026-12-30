@@ -16,11 +16,22 @@ function createDb() {
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   migrate(db);
+  ensureSettingsColumns(db);
   seedIfNeeded(db);
   db.prepare(
     "UPDATE settings SET tagline = ? WHERE tagline = ?",
   ).run("Emotion Code healing", "Gentle Emotion Code healing for a lighter heart.");
+  db.prepare(
+    "UPDATE settings SET seal_path = ? WHERE seal_path = ?",
+  ).run("/seal/official-seal.png", "/seal.svg");
   return db;
+}
+
+function ensureSettingsColumns(db: Database.Database) {
+  const columns = db.prepare("PRAGMA table_info(settings)").all() as { name: string }[];
+  if (!columns.some((column) => column.name === "photo_path")) {
+    db.exec("ALTER TABLE settings ADD COLUMN photo_path TEXT NOT NULL DEFAULT '/profile/madelyn-profile.jpg'");
+  }
 }
 
 function migrate(db: Database.Database) {
@@ -42,6 +53,7 @@ function migrate(db: Database.Database) {
       timezone TEXT NOT NULL,
       pin_hash TEXT NOT NULL,
       seal_path TEXT NOT NULL,
+      photo_path TEXT NOT NULL DEFAULT '/profile/madelyn-profile.jpg',
       payment_options TEXT NOT NULL,
       sms_webhook_url TEXT NOT NULL DEFAULT '',
       notify_browser INTEGER NOT NULL DEFAULT 1,

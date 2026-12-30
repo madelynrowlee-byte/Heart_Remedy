@@ -67,9 +67,9 @@ export function seedAll(db: Database.Database) {
     db.prepare(
       `INSERT INTO settings (
         id, practitioner_name, business_name, tagline, description, phone, email, service_area,
-        timezone, pin_hash, seal_path, payment_options, sms_webhook_url, notify_browser, sample_data,
+        timezone, pin_hash, seal_path, photo_path, payment_options, sms_webhook_url, notify_browser, sample_data,
         cutoff_hour, cutoff_minute
-      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 1, 1, 21, 0)`,
+      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', 1, 1, 21, 0)`,
     ).run(
       "Madelyn Rowley",
       "Heart Remedy",
@@ -80,7 +80,8 @@ export function seedAll(db: Database.Database) {
       "Wasatch Front, Utah · phone sessions welcome anywhere",
       TIMEZONE,
       hashPin(DEFAULT_PIN),
-      "/seal.svg",
+      "/seal/official-seal.png",
+      "/profile/madelyn-profile.jpg",
       JSON.stringify(paymentOptions),
     );
 

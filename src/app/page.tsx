@@ -15,12 +15,16 @@ type HomeData = {
     tagline: string;
     description: string;
     sealPath: string;
+    photoPath: string;
     phone: string;
     serviceArea: string;
   };
   services: Service[];
   cutoff: { message: string; active: boolean };
 };
+
+const NOTE_FROM_MADELYN =
+  "The first time I experienced the Emotion Code, I was a sophomore in high school. My grandma had recently become a practitioner and offered to help me. Her session helped me heal in ways I hadn't been able to before, and I've kept going to her since. After serving a full-time mission for The Church of Jesus Christ of Latter-day Saints, I knew I wanted to become a practitioner myself. Since taking the course and getting certified, I've loved being part of others' healing journeys. I hope anyone looking for more peace, clarity, and love in their life experiences the same hope and healing I have.";
 
 export default function HomePage() {
   const [data, setData] = useState<HomeData | null>(null);
@@ -48,20 +52,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      <section className="mb-6 grid gap-4 md:grid-cols-[1.4fr_0.8fr]">
-        <article className="card p-6">
-          <h2 className="serif mb-3 text-3xl">A softer way back to yourself</h2>
-          <p className="leading-7 text-[var(--muted)]">
-            {data?.profile.description ??
-              "Heart Remedy is a calm place to release trapped emotions and return to the ease your heart already knows."}
-          </p>
-          <p className="mt-4 text-sm muted">{data?.cutoff.message}</p>
-        </article>
-        <article className="card flex flex-col items-center justify-center gap-3 p-6 text-center">
-          <SealBadge src={data?.profile.sealPath} size={148} />
-          <div className="serif text-2xl">{data?.profile.practitionerName ?? "Madelyn Rowley"}</div>
-          <p className="text-sm muted">Official Emotion Code Practitioner</p>
-        </article>
+      <section className="card mb-6 flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <SealBadge src={data?.profile.sealPath} size={168} />
+        <div className="serif text-2xl">{data?.profile.practitionerName ?? "Madelyn Rowley"}</div>
+        <p className="text-sm muted">Official Emotion Code Practitioner</p>
       </section>
 
       <section className="mb-6 grid gap-4 md:grid-cols-3">
@@ -90,9 +84,7 @@ export default function HomePage() {
         ))}
       </section>
 
-      <AddToHomeScreen />
-
-      <section className="card flex flex-wrap items-center justify-between gap-4 p-5">
+      <section className="card mb-6 flex flex-wrap items-center justify-between gap-4 p-5">
         <div>
           <h2 className="serif text-2xl">Already working with Madelyn?</h2>
           <p className="muted">Sign in to see session receipts, your balance, and messages.</p>
@@ -106,6 +98,18 @@ export default function HomePage() {
           </Link>
         </div>
       </section>
+
+      <section className="card mb-6 p-6">
+        <img
+          src={data?.profile.photoPath || "/profile/madelyn-profile.jpg"}
+          alt="Madelyn Rowley"
+          className="mb-4 h-auto w-32 rounded-2xl shadow-md"
+        />
+        <h2 className="serif mb-3 text-3xl">Note from Madelyn</h2>
+        <p className="leading-7 text-[var(--muted)]">{NOTE_FROM_MADELYN}</p>
+      </section>
+
+      <AddToHomeScreen />
     </ClientShell>
   );
 }

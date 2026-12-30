@@ -26,6 +26,7 @@ export function mapSettings(row: Row): Settings {
     serviceArea: String(row.service_area),
     timezone: String(row.timezone),
     sealPath: String(row.seal_path),
+    photoPath: String(row.photo_path || "/profile/madelyn-profile.jpg"),
     paymentOptions: JSON.parse(String(row.payment_options)) as PaymentOption[],
     smsWebhookUrl: String(row.sms_webhook_url ?? ""),
     notifyBrowser: Boolean(row.notify_browser),

@@ -187,8 +187,8 @@ section {
   border-radius: 2rem;
   min-height: 28rem;
   background:
-    linear-gradient(180deg, rgba(251, 246, 239, 0.18), rgba(251, 246, 239, 0.72)),
-    url("/heart-cover.jpg") center/cover no-repeat;
+    linear-gradient(180deg, rgba(251, 246, 239, 0.10), rgba(251, 246, 239, 0.48)),
+    url("/heart-cover.jpg") center 78% / cover no-repeat;
   box-shadow: var(--shadow);
 }
 

@@ -23,6 +23,7 @@ export type Settings = {
   serviceArea: string;
   timezone: string;
   sealPath: string;
+  photoPath: string;
   paymentOptions: PaymentOption[];
   smsWebhookUrl: string;
   notifyBrowser: boolean;

@@ -71,7 +71,7 @@ export function AddToHomeScreen() {
       <div className="flex-1">
         <h2 className="serif text-2xl">Add Heart Remedy to your home screen</h2>
         <p className="mt-1 text-sm leading-6 muted">
-          Keep the watercolor heart icon on your phone so booking, reminders, and session receipts open like a real app.
+          Download the URL for easy access to your information from your home screen.
         </p>
         {standalone ? (
           <p className="mt-3 text-sm text-[var(--sage-deep)]">You are already using Heart Remedy from your home screen.</p>

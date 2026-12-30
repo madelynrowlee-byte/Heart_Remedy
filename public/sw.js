@@ -1,11 +1,12 @@
-const CACHE = "heart-remedy-v2";
+const CACHE = "heart-remedy-v3";
 const PRECACHE = [
   "/",
   "/book",
   "/contact",
   "/signin",
   "/heart-cover.jpg",
-  "/seal.svg",
+  "/seal/official-seal.png",
+  "/profile/madelyn-profile.jpg",
   "/manifest.webmanifest",
   "/manifest.json",
   "/icons/icon-192.png",

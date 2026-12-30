@@ -128,17 +128,31 @@ export async function POST(request: NextRequest) {
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("multipart/form-data")) {
     const form = await request.formData();
-    const file = form.get("seal");
-    if (!(file instanceof File)) return error("Choose a seal image to upload.");
-    const bytes = Buffer.from(await file.arrayBuffer());
-    const ext = file.type.includes("png") ? "png" : file.type.includes("svg") ? "svg" : "jpg";
-    const filename = `seal-upload.${ext}`;
-    const dest = path.join(process.cwd(), "public", "uploads", filename);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.writeFileSync(dest, bytes);
-    updateSettings({ sealPath: `/uploads/${filename}?v=${Date.now()}` });
-    bumpSync();
-    return json({ ok: true, sealPath: getSettings().sealPath });
+    const seal = form.get("seal");
+    const photo = form.get("photo");
+    if (seal instanceof File) {
+      const bytes = Buffer.from(await seal.arrayBuffer());
+      const ext = seal.type.includes("png") ? "png" : seal.type.includes("svg") ? "svg" : "jpg";
+      const filename = `seal-upload.${ext}`;
+      const dest = path.join(process.cwd(), "public", "uploads", filename);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, bytes);
+      updateSettings({ sealPath: `/uploads/${filename}?v=${Date.now()}` });
+      bumpSync();
+      return json({ ok: true, sealPath: getSettings().sealPath });
+    }
+    if (photo instanceof File) {
+      const bytes = Buffer.from(await photo.arrayBuffer());
+      const ext = photo.type.includes("png") ? "png" : photo.type.includes("webp") ? "webp" : "jpg";
+      const filename = `profile-upload.${ext}`;
+      const dest = path.join(process.cwd(), "public", "uploads", filename);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, bytes);
+      updateSettings({ photoPath: `/uploads/${filename}?v=${Date.now()}` });
+      bumpSync();
+      return json({ ok: true, photoPath: getSettings().photoPath });
+    }
+    return error("Choose a seal or profile photo to upload.");
   }
 
   const body = await readJson<Record<string, unknown>>(request);
@@ -350,7 +364,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "resetSeal") {
-      updateSettings({ sealPath: "/seal.svg" });
+      updateSettings({ sealPath: "/seal/official-seal.png" });
+      bumpSync();
+      return json({ settings: getSettings() });
+    }
+
+    if (action === "resetPhoto") {
+      updateSettings({ photoPath: "/profile/madelyn-profile.jpg" });
       bumpSync();
       return json({ settings: getSettings() });
     }
