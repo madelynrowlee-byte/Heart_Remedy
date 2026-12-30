@@ -64,6 +64,24 @@ h3,
   letter-spacing: 0.01em;
 }
 
+.book-title {
+  font-family: var(--font-source), "Segoe UI", sans-serif;
+  font-weight: 500;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-size: 1.7rem;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+.book-price {
+  font-family: var(--font-source), "Segoe UI", sans-serif;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.01em;
+  color: #7a4f46;
+}
+
 a {
   color: inherit;
 }

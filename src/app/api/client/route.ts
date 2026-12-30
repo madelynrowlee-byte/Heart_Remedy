@@ -13,8 +13,10 @@ import {
   listPackages,
   listServices,
   listSessions,
+  markClientUpcomingReachedOut,
   maybeSendWebhook,
   publicProfile,
+  setBookingReachedOut,
   summarizeClient,
 } from "@/lib/store";
 
@@ -79,6 +81,7 @@ export async function POST(request: NextRequest) {
       body: text,
       clientId: client.id,
     });
+    await markClientUpcomingReachedOut(client.id);
     await bumpSync();
     void maybeSendWebhook({
       type: "message",
@@ -112,6 +115,15 @@ export async function POST(request: NextRequest) {
     await db.run("UPDATE bookings SET reminder_offsets = ? WHERE id = ?", [JSON.stringify(offsets), booking.id]);
     await bumpSync();
     return json({ ok: true, offsets });
+  }
+
+  if (action === "saveReachedOut") {
+    const booking = await getBooking(String(body.bookingId));
+    if (!booking || booking.clientId !== client.id) return error("Session not found.", 404);
+    const reachedOut = Boolean(body.reachedOut);
+    await setBookingReachedOut(booking.id, reachedOut);
+    await bumpSync();
+    return json({ ok: true, reachedOut });
   }
 
   return error("Unknown client action.");

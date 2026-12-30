@@ -60,15 +60,31 @@ export default function PractitionerDashboardPage() {
           {(data?.upcoming ?? []).map((booking) => {
             const client = data?.clients.find((item) => item.id === booking.clientId);
             return (
-              <Link key={booking.id} href={`/practitioner/clients/${booking.clientId}`} className="flex items-center justify-between rounded-2xl bg-white/70 px-3 py-3 no-underline">
-                <div>
-                  <div>{client?.name ?? "Client"}</div>
-                  <div className="text-sm muted">
-                    {booking.localDate} · {formatDisplayTime(booking.localTime)} · {booking.format === "phone" ? "Phone" : "In person"}
+              <div key={booking.id} className="rounded-2xl bg-white/70 px-3 py-3">
+                <Link href={`/practitioner/clients/${booking.clientId}`} className="flex items-center justify-between no-underline">
+                  <div>
+                    <div>{client?.name ?? "Client"}</div>
+                    <div className="text-sm muted">
+                      {booking.localDate} · {formatDisplayTime(booking.localTime)} · {booking.format === "phone" ? "Phone" : "In person"}
+                    </div>
                   </div>
-                </div>
-                <span className="chip">Open</span>
-              </Link>
+                  <span className="chip">Open</span>
+                </Link>
+                <label className="mt-2 flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(booking.reachedOut)}
+                    onChange={async (event) => {
+                      await api("/api/practitioner", {
+                        method: "POST",
+                        body: JSON.stringify({ action: "setReachedOut", bookingId: booking.id, reachedOut: event.target.checked }),
+                      });
+                      load();
+                    }}
+                  />
+                  Reached out to Madelyn to confirm
+                </label>
+              </div>
             );
           })}
         </div>

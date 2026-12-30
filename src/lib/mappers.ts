@@ -103,6 +103,7 @@ export function mapBooking(row: Row): Booking {
     format: row.format as Booking["format"],
     status: row.status as Booking["status"],
     reminderOffsets: JSON.parse(String(row.reminder_offsets || "[1440,60,15]")) as number[],
+    reachedOut: Boolean(Number(row.reached_out ?? 0)),
     isSample: Boolean(row.is_sample),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at || row.created_at),

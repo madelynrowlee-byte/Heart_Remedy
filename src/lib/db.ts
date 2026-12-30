@@ -276,6 +276,7 @@ async function migrate(db: Queryable) {
       format TEXT NOT NULL,
       status TEXT NOT NULL,
       reminder_offsets TEXT NOT NULL DEFAULT '[1440,60,15]',
+      reached_out INTEGER NOT NULL DEFAULT 0,
       is_sample INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL DEFAULT '',
@@ -349,6 +350,7 @@ async function migrate(db: Queryable) {
   await addColumn(db, "settings", "profile_published", "INTEGER NOT NULL DEFAULT 0");
   await addColumn(db, "bookings", "updated_at", "TEXT NOT NULL DEFAULT ''");
   await addColumn(db, "bookings", "notes", "TEXT NOT NULL DEFAULT ''");
+  await addColumn(db, "bookings", "reached_out", "INTEGER NOT NULL DEFAULT 0");
   await db.run("UPDATE bookings SET updated_at = created_at WHERE updated_at = '' OR updated_at IS NULL");
 
   await db.run(

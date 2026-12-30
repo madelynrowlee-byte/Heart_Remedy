@@ -3,15 +3,16 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ClientShell } from "@/components/ClientShell";
-import { CalendarActions } from "@/components/CalendarActions";
 import { ReminderWatcher } from "@/components/ReminderWatcher";
 import { api } from "@/components/api";
 import { useLive } from "@/components/useLive";
+import { smsHref } from "@/lib/phone";
 import { formatDisplayDate, formatDisplayTime } from "@/lib/time";
 import { Booking, SessionRecord } from "@/lib/types";
 
 type ClientData = {
   client: { name: string };
+  profile: { phone: string };
   bookings: Booking[];
   sessions: SessionRecord[];
 };
@@ -38,6 +39,14 @@ export default function HistoryPage() {
   }, [load]);
   useLive(load);
 
+  async function saveReachedOut(bookingId: string, reachedOut: boolean) {
+    await api("/api/client", {
+      method: "POST",
+      body: JSON.stringify({ action: "saveReachedOut", bookingId, reachedOut }),
+    });
+    load();
+  }
+
   if (error) {
     return (
       <ClientShell>
@@ -54,12 +63,13 @@ export default function HistoryPage() {
 
   const upcoming = data?.bookings.filter((booking) => booking.status === "scheduled") ?? [];
   const past = data?.sessions ?? [];
+  const phone = data?.profile.phone ?? "";
 
   return (
     <ClientShell>
       {data ? <ReminderWatcher bookings={data.bookings} /> : null}
       <h1 className="serif mb-2 text-4xl">Your sessions</h1>
-      <p className="mb-5 muted">Upcoming visits and the receipts Madelyn shares after each session.</p>
+      <p className="mb-5 muted">Your upcoming and past sessions with Madelyn.</p>
 
       <section className="mb-6 grid gap-3">
         <h2 className="serif text-2xl">Upcoming</h2>
@@ -74,7 +84,30 @@ export default function HistoryPage() {
               </div>
               <span className="chip chip-sage">Scheduled</span>
             </div>
-            <CalendarActions bookingId={booking.id} />
+            {phone ? (
+              <a
+                className="btn btn-secondary mt-3 text-sm"
+                href={smsHref(
+                  phone,
+                  `Hi Madelyn, I am reaching out to confirm my session on ${formatDisplayDate(booking.localDate)} at ${formatDisplayTime(booking.localTime)}.`,
+                )}
+                onClick={() => {
+                  void saveReachedOut(booking.id, true);
+                }}
+              >
+                Text Madelyn
+              </a>
+            ) : null}
+            <label className="mt-4 flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={Boolean(booking.reachedOut)}
+                onChange={(event) => {
+                  void saveReachedOut(booking.id, event.target.checked);
+                }}
+              />
+              Reached out to Madelyn to confirm
+            </label>
             <div className="mt-4">
               <div className="label mb-2">Remind me</div>
               <div className="flex flex-wrap gap-3">
@@ -113,7 +146,7 @@ export default function HistoryPage() {
       </section>
 
       <section className="grid gap-3">
-        <h2 className="serif text-2xl">Past sessions & receipts</h2>
+        <h2 className="serif text-2xl">Past sessions</h2>
         {past.map((session) => (
           <article key={session.id} className="card p-5">
             <button className="flex w-full items-center justify-between text-left" onClick={() => setOpenId(openId === session.id ? null : session.id)}>
@@ -124,7 +157,7 @@ export default function HistoryPage() {
                   {session.trappedEmotions.length === 1 ? "" : "s"} released
                 </div>
               </div>
-              <span className="chip">{openId === session.id ? "Hide" : "Receipt"}</span>
+              <span className="chip">{openId === session.id ? "Hide" : "Details"}</span>
             </button>
             {openId === session.id ? (
               <div className="mt-4 rounded-2xl bg-[var(--cream)] p-4">

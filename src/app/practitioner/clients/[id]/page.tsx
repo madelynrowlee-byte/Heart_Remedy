@@ -116,15 +116,31 @@ export default function ClientDetailPage() {
               {booking.format === "phone" ? "Over the Phone" : "In Person"} · {booking.status}
             </div>
             {booking.status === "scheduled" ? (
-              <button
-                className="btn btn-secondary text-sm"
-                onClick={async () => {
-                  await api("/api/practitioner", { method: "POST", body: JSON.stringify({ action: "cancelBooking", bookingId: booking.id }) });
-                  load();
-                }}
-              >
-                Cancel
-              </button>
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(booking.reachedOut)}
+                    onChange={async (event) => {
+                      await api("/api/practitioner", {
+                        method: "POST",
+                        body: JSON.stringify({ action: "setReachedOut", bookingId: booking.id, reachedOut: event.target.checked }),
+                      });
+                      load();
+                    }}
+                  />
+                  Reached out to Madelyn to confirm
+                </label>
+                <button
+                  className="btn btn-secondary text-sm"
+                  onClick={async () => {
+                    await api("/api/practitioner", { method: "POST", body: JSON.stringify({ action: "cancelBooking", bookingId: booking.id }) });
+                    load();
+                  }}
+                >
+                  Cancel
+                </button>
+              </div>
             ) : null}
           </div>
         ))}

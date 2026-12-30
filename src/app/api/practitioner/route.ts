@@ -22,6 +22,7 @@ import {
   listServices,
   listSessions,
   listWeekly,
+  setBookingReachedOut,
   summarizeClient,
   updateSettings,
 } from "@/lib/store";
@@ -445,6 +446,15 @@ export async function POST(request: NextRequest) {
       await seedAll();
       await bumpSync();
       return json({ ok: true });
+    }
+
+    if (action === "setReachedOut") {
+      const booking = await getBooking(String(body.bookingId));
+      if (!booking) return error("Booking not found.", 404);
+      const reachedOut = Boolean(body.reachedOut);
+      await setBookingReachedOut(booking.id, reachedOut);
+      await bumpSync();
+      return json({ ok: true, reachedOut });
     }
 
     if (action === "cancelBooking") {

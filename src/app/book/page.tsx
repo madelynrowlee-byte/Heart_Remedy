@@ -104,6 +104,12 @@ export default function BookPage() {
                 home.profile.phone,
                 `Hi Madelyn, I just booked an in-person Emotion Code session for ${formatDisplayDate(date)} at ${time}. I would like to work out the details with you.`,
               )}
+              onClick={() => {
+                void api("/api/client", {
+                  method: "POST",
+                  body: JSON.stringify({ action: "saveReachedOut", bookingId: result.bookingId, reachedOut: true }),
+                });
+              }}
             >
               Text Madelyn about in-person details
             </a>
@@ -130,11 +136,11 @@ export default function BookPage() {
               onClick={() => setServiceId(item.id)}
               className={`card min-w-0 p-4 text-left ${serviceId === item.id ? "ring-2 ring-[var(--rose)]" : ""}`}
             >
-              <div className="serif text-2xl">{item.name}</div>
-              <div className="book-amount mt-3 text-[1.65rem] text-[var(--ink)]">{formatMoney(item.priceCents)}</div>
+              <div className="book-title">{item.name}</div>
+              <div className="book-price mt-3 text-[1.65rem]">{formatMoney(item.priceCents)}</div>
               {item.compareAtCents && item.compareAtCents > item.priceCents ? (
                 <div className="mt-1 flex flex-wrap items-baseline gap-2">
-                  <span className="book-amount text-base text-[var(--ink)] line-through">{formatMoney(item.compareAtCents)}</span>
+                  <span className="book-price text-base line-through">{formatMoney(item.compareAtCents)}</span>
                   <span className="book-amount text-base text-[var(--sage-deep)]">Save {formatMoney(item.compareAtCents - item.priceCents)}</span>
                 </div>
               ) : null}

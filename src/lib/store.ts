@@ -138,6 +138,19 @@ export async function findClientForLogin(identifier: string, accessCode: string)
   );
 }
 
+export async function setBookingReachedOut(bookingId: string, reachedOut: boolean) {
+  const db = await getDb();
+  await db.run("UPDATE bookings SET reached_out = ?, updated_at = ? WHERE id = ?", [reachedOut ? 1 : 0, nowIso(), bookingId]);
+}
+
+export async function markClientUpcomingReachedOut(clientId: string) {
+  const db = await getDb();
+  await db.run("UPDATE bookings SET reached_out = 1, updated_at = ? WHERE client_id = ? AND status = 'scheduled'", [
+    nowIso(),
+    clientId,
+  ]);
+}
+
 export async function listBookings(filter?: { clientId?: string; status?: string }) {
   const clauses: string[] = [];
   const params: string[] = [];

@@ -90,6 +90,7 @@ export type Booking = {
   format: SessionFormat;
   status: BookingStatus;
   reminderOffsets: number[];
+  reachedOut: boolean;
   isSample: boolean;
   createdAt: string;
   updatedAt: string;
