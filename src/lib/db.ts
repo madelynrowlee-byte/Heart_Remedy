@@ -3,16 +3,21 @@ import fs from "fs";
 import path from "path";
 import { seedIfNeeded } from "./seed";
 
-const dataDir = path.join(process.cwd(), "data");
-const dbPath = path.join(dataDir, "heart-remedy.db");
+export function dataDir() {
+  if (process.env.HEART_REMEDY_DATA_DIR) return process.env.HEART_REMEDY_DATA_DIR;
+  if (process.env.VERCEL) return "/tmp/heart-remedy-data";
+  return path.join(process.cwd(), "data");
+}
+
+const dbPath = () => path.join(dataDir(), "heart-remedy.db");
 
 declare global {
   var __heartRemedyDb: Database.Database | undefined;
 }
 
 function createDb() {
-  fs.mkdirSync(dataDir, { recursive: true });
-  const db = new Database(dbPath);
+  fs.mkdirSync(dataDir(), { recursive: true });
+  const db = new Database(dbPath());
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   migrate(db);

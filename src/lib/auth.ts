@@ -3,13 +3,13 @@ import fs from "fs";
 import path from "path";
 import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
-import { getDb } from "./db";
+import { dataDir, getDb } from "./db";
 
 const PRACTITIONER_COOKIE = "hr_practitioner";
 const CLIENT_COOKIE = "hr_client";
 
 function secretPath() {
-  return path.join(process.cwd(), "data", "secret");
+  return path.join(dataDir(), "secret");
 }
 
 export function getSecret() {

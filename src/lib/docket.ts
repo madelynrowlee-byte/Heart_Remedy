@@ -59,8 +59,12 @@ export function normalizeDocketDigest(value: unknown) {
 }
 
 function registeredDigest() {
-  const fromSettings = getSettings().docketKeySha256.trim().toLowerCase();
-  if (/^[0-9a-f]{64}$/.test(fromSettings)) return fromSettings;
+  try {
+    const fromSettings = getSettings().docketKeySha256.trim().toLowerCase();
+    if (/^[0-9a-f]{64}$/.test(fromSettings)) return fromSettings;
+  } catch {
+    // Settings live in SQLite. Fall through to the env digest if the database is unavailable.
+  }
   const fromEnv = String(process.env.DOCKET_KEY_SHA256 ?? "")
     .trim()
     .toLowerCase();
@@ -101,8 +105,9 @@ export function guardDocket(request: NextRequest) {
     return error("Too many Docket requests. Try again in a minute.", 429);
   }
   const token = bearerToken(request);
+  if (!token) return error("Invalid Docket key.", 401);
   const digest = registeredDigest();
-  if (!token || !digest || !digestMatches(token, digest)) {
+  if (!digest || !digestMatches(token, digest)) {
     return error("Invalid Docket key.", 401);
   }
   return null;
