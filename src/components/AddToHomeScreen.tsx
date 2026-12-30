@@ -62,13 +62,13 @@ export function AddToHomeScreen() {
   }
 
   return (
-    <section id="install" className="card mb-6 flex flex-col gap-4 p-5 md:flex-row md:items-center">
+    <section id="install" className="card mb-6 flex flex-col items-center gap-4 p-5 text-center">
       <img
         src="/icons/icon-192.png"
         alt="Heart Remedy home screen icon"
-        className="h-20 w-20 rounded-[1.35rem] object-cover shadow-[0_10px_24px_rgba(142,74,85,0.16)]"
+        className="mx-auto h-20 w-20 rounded-[1.35rem] object-cover shadow-[0_10px_24px_rgba(142,74,85,0.16)]"
       />
-      <div className="flex-1">
+      <div className="w-full">
         <h2 className="serif text-2xl">Add Heart Remedy to your home screen</h2>
         <p className="mt-1 text-sm leading-6 muted">
           Download the URL for easy access to your information from your home screen.
@@ -76,7 +76,7 @@ export function AddToHomeScreen() {
         {standalone ? (
           <p className="mt-3 text-sm text-[var(--sage-deep)]">You are already using Heart Remedy from your home screen.</p>
         ) : (
-          <div className="mt-3 flex flex-wrap gap-2">
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
             <button className="btn btn-primary" type="button" onClick={() => void install()}>
               {installEvent ? "Install Heart Remedy" : "Add to Home Screen"}
             </button>
@@ -86,7 +86,7 @@ export function AddToHomeScreen() {
           </div>
         )}
         {showHelp && !standalone ? (
-          <div className="mt-3 rounded-2xl bg-[var(--cream)] p-4 text-sm leading-6">
+          <div className="mt-3 rounded-2xl bg-[var(--cream)] p-4 text-left text-sm leading-6">
             {ios || !installEvent ? (
               <>
                 <p className="font-medium">On iPhone:</p>

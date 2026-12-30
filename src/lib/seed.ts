@@ -1,4 +1,5 @@
 import { hashPin, DEFAULT_PIN } from "./auth";
+import { DEFAULT_EMAIL, DEFAULT_PHONE, DEFAULT_SERVICE_AREA, isPlaceholderEmail, isPlaceholderPhone } from "./placeholders";
 import { Queryable, withTransaction } from "./db";
 import { addDays, localDate, zonedLocalToUtc } from "./time";
 
@@ -173,9 +174,9 @@ export async function seedAll(db?: Queryable) {
         current?.tagline ?? "Emotion Code healing",
         current?.description ??
           "Heart Remedy is a calm place to release trapped emotions and return to the ease your heart already knows. Through the Emotion Code, Madelyn helps you find and let go of emotions stored in the body, so you can feel clearer, softer, and more like yourself.",
-        current?.phone ?? "",
-        current?.email ?? "",
-        current?.service_area ?? "Wasatch Front, Utah · phone sessions welcome anywhere",
+        current?.phone && !isPlaceholderPhone(current.phone) ? current.phone : DEFAULT_PHONE,
+        current?.email && !isPlaceholderEmail(current.email) ? current.email : DEFAULT_EMAIL,
+        current?.service_area && !/wasatch/i.test(current.service_area) ? current.service_area : DEFAULT_SERVICE_AREA,
         current?.timezone ?? TIMEZONE,
         current?.pin_hash ?? hashPin(DEFAULT_PIN),
         current?.seal_path ?? "/seal/official-seal.png",

@@ -177,7 +177,7 @@ export default function SettingsPage() {
           />
         </label>
         <p className="text-sm muted">
-          Clients only see your phone and email after you save them here. Placeholder or sample values stay hidden. Venmo starts with @Madelyn-Rowley-1 and stays editable. Other payment handles stay hidden until you add them.
+          Phone, email, and service area start with Madelyn&apos;s contact details and stay editable. Placeholder or sample values are replaced by those defaults. Venmo starts with @Madelyn-Rowley-1 and stays editable. Other payment handles stay hidden until you add them.
         </p>
         <label className="field">
           <span>Service area</span>

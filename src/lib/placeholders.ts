@@ -38,14 +38,29 @@ export function isPlaceholderPayment(option: PaymentOption) {
   return false;
 }
 
+export const DEFAULT_PHONE = "(385) 266-8425";
+export const DEFAULT_EMAIL = "madelynrowlee@gmail.com";
+export const DEFAULT_SERVICE_AREA = "Utah";
+
+const LEGACY_SERVICE_AREA = "Wasatch Front, Utah · phone sessions welcome anywhere";
+
+export function withDefaultContact(phone: string, email: string, serviceArea: string) {
+  const area = serviceArea.trim();
+  return {
+    phone: isPlaceholderPhone(phone) ? DEFAULT_PHONE : phone,
+    email: isPlaceholderEmail(email) ? DEFAULT_EMAIL : email,
+    serviceArea: !area || area === LEGACY_SERVICE_AREA || /wasatch/i.test(area) ? DEFAULT_SERVICE_AREA : serviceArea,
+  };
+}
+
 export function publicPhone(phone: string, published: boolean) {
-  if (!published || isPlaceholderPhone(phone)) return "";
-  return phone;
+  void published;
+  return isPlaceholderPhone(phone) ? DEFAULT_PHONE : phone;
 }
 
 export function publicEmail(email: string, published: boolean) {
-  if (!published || isPlaceholderEmail(email)) return "";
-  return email;
+  void published;
+  return isPlaceholderEmail(email) ? DEFAULT_EMAIL : email;
 }
 
 export const DEFAULT_VENMO: PaymentOption = {

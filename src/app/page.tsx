@@ -20,7 +20,7 @@ type HomeData = {
 };
 
 const NOTE_FROM_MADELYN =
-  "The first time I experienced the Emotion Code, I was a sophomore in high school. My grandma had recently become a practitioner and offered to help me. Her session helped me heal in ways I hadn't been able to before, and I've kept going to her since. After serving a full-time mission for The Church of Jesus Christ of Latter-day Saints, I knew I wanted to become a practitioner myself. Since taking the course and getting certified, I've loved being part of others' healing journeys. I hope anyone looking for more peace, clarity, and love in their life experiences the same hope and healing I have.";
+  "The first time I experienced the Emotion Code, I was a sophomore in high school. My grandma had recently become a practitioner and offered to help me. Her session helped me heal in ways I hadn't been able to before. After serving a full-time mission for The Church of Jesus Christ of Latter-day Saints, I knew I wanted to become a practitioner myself. Since taking the course and getting certified, I've loved being part of others' healing journeys. I hope anyone looking for more peace, clarity, and love in their life, experiences the same hope and healing I have.";
 
 export default function HomePage() {
   const [data, setData] = useState<HomeData | null>(null);
@@ -31,13 +31,13 @@ export default function HomePage() {
 
   return (
     <ClientShell>
-      <section className="heart-cover mb-6 flex flex-col justify-end p-6 md:p-10">
-        <div className="max-w-xl rounded-[1.6rem] bg-[rgba(255,250,245,0.78)] p-5 backdrop-blur-md md:p-7">
+      <section className="heart-cover mb-6 flex items-center justify-center p-6 md:p-10">
+        <div className="w-full max-w-xl rounded-[1.6rem] bg-[rgba(255,250,245,0.78)] p-5 text-center backdrop-blur-md md:p-7">
           <h1 className="serif mb-3 text-5xl leading-none md:text-6xl">Heart Remedy</h1>
           <p className="mb-5 text-lg text-[var(--muted)]">
             {data?.profile.tagline ?? "Emotion Code healing"}
           </p>
-          <div className="flex flex-wrap gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             <Link href="/book" className="btn btn-primary">
               Book a session
             </Link>

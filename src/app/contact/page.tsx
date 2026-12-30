@@ -44,7 +44,16 @@ export default function ContactPage() {
         </div>
         <div className="mb-5 grid gap-2 text-sm">
           <div>Phone: {phone || "Madelyn will add her phone number here."}</div>
-          <div>Email: {email || "Madelyn will add her email here."}</div>
+          <div>
+            Email:{" "}
+            {email ? (
+              <a className="underline" href={`mailto:${email}`}>
+                {email}
+              </a>
+            ) : (
+              "Madelyn will add her email here."
+            )}
+          </div>
           <div>Area: {data?.profile.serviceArea}</div>
         </div>
         <div className="flex flex-wrap gap-2">
