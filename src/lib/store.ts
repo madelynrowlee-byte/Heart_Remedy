@@ -47,7 +47,7 @@ export function updateSettings(patch: Partial<Settings> & { pinHash?: string }) 
     .prepare(
       `UPDATE settings SET
         practitioner_name = ?, business_name = ?, tagline = ?, description = ?, phone = ?, email = ?,
-        service_area = ?, timezone = ?, seal_path = ?, photo_path = ?, payment_options = ?, sms_webhook_url = ?,
+        service_area = ?, timezone = ?, seal_path = ?, photo_path = ?, docket_key_sha256 = ?, payment_options = ?, sms_webhook_url = ?,
         notify_browser = ?, sample_data = ?, cutoff_hour = ?, cutoff_minute = ?
         ${patch.pinHash ? ", pin_hash = ?" : ""}
       WHERE id = 1`,
@@ -63,6 +63,7 @@ export function updateSettings(patch: Partial<Settings> & { pinHash?: string }) 
       next.timezone,
       next.sealPath,
       next.photoPath,
+      next.docketKeySha256,
       JSON.stringify(next.paymentOptions),
       next.smsWebhookUrl,
       next.notifyBrowser ? 1 : 0,

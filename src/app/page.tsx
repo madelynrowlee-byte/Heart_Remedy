@@ -103,7 +103,7 @@ export default function HomePage() {
         <img
           src={data?.profile.photoPath || "/profile/madelyn-profile.jpg"}
           alt="Madelyn Rowley"
-          className="mb-4 h-auto w-32 rounded-2xl shadow-md"
+          className="mx-auto mb-4 h-auto w-48 max-w-full rounded-2xl shadow-md"
         />
         <h2 className="serif mb-3 text-3xl">Note from Madelyn</h2>
         <p className="leading-7 text-[var(--muted)]">{NOTE_FROM_MADELYN}</p>

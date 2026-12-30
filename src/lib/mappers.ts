@@ -27,6 +27,7 @@ export function mapSettings(row: Row): Settings {
     timezone: String(row.timezone),
     sealPath: String(row.seal_path),
     photoPath: String(row.photo_path || "/profile/madelyn-profile.jpg"),
+    docketKeySha256: String(row.docket_key_sha256 ?? ""),
     paymentOptions: JSON.parse(String(row.payment_options)) as PaymentOption[],
     smsWebhookUrl: String(row.sms_webhook_url ?? ""),
     notifyBrowser: Boolean(row.notify_browser),
@@ -102,6 +103,8 @@ export function mapBooking(row: Row): Booking {
     reminderOffsets: JSON.parse(String(row.reminder_offsets || "[1440,60,15]")) as number[],
     isSample: Boolean(row.is_sample),
     createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at || row.created_at),
+    notes: String(row.notes ?? ""),
   };
 }
 

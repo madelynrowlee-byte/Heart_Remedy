@@ -29,6 +29,7 @@ import {
 } from "@/lib/store";
 import { PaymentOption, SessionFormat } from "@/lib/types";
 import { localDate } from "@/lib/time";
+import { normalizeDocketDigest } from "@/lib/docket";
 
 export const runtime = "nodejs";
 
@@ -275,6 +276,14 @@ export async function POST(request: NextRequest) {
         db.prepare(
           `UPDATE session_records SET format = ?, trapped_emotions = ?, notes = ?, local_date = ?, updated_at = ? WHERE id = ?`,
         ).run(body.format, JSON.stringify(emotions), body.notes ?? "", body.localDate, nowIso(), id);
+        if (body.bookingId) {
+          db.prepare("UPDATE bookings SET format = ?, notes = ?, updated_at = ? WHERE id = ?").run(
+            body.format,
+            body.notes ?? "",
+            nowIso(),
+            body.bookingId,
+          );
+        }
       } else {
         db.prepare(
           `INSERT INTO session_records (
@@ -293,7 +302,12 @@ export async function POST(request: NextRequest) {
           nowIso(),
         );
         if (body.bookingId) {
-          db.prepare("UPDATE bookings SET status = 'completed', format = ? WHERE id = ?").run(body.format, body.bookingId);
+          db.prepare("UPDATE bookings SET status = 'completed', format = ?, notes = ?, updated_at = ? WHERE id = ?").run(
+          body.format,
+          body.notes ?? "",
+          nowIso(),
+          body.bookingId,
+        );
         }
       }
       bumpSync();
@@ -356,6 +370,7 @@ export async function POST(request: NextRequest) {
         timezone: String(body.timezone ?? getSettings().timezone),
         paymentOptions: (body.paymentOptions as PaymentOption[]) ?? getSettings().paymentOptions,
         smsWebhookUrl: String(body.smsWebhookUrl ?? getSettings().smsWebhookUrl),
+        docketKeySha256: normalizeDocketDigest(body.docketKeySha256 ?? getSettings().docketKeySha256),
         notifyBrowser: Boolean(body.notifyBrowser),
         pinHash: pin ? hashPin(pin) : undefined,
       });
@@ -390,7 +405,7 @@ export async function POST(request: NextRequest) {
     if (action === "cancelBooking") {
       const booking = getBooking(String(body.bookingId));
       if (!booking) return error("Booking not found.", 404);
-      db.prepare("UPDATE bookings SET status = 'cancelled' WHERE id = ?").run(booking.id);
+      db.prepare("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?").run(nowIso(), booking.id);
       if (booking.packagePurchaseId) {
         db.prepare(
           "UPDATE package_purchases SET sessions_used = MAX(sessions_used - 1, 0) WHERE id = ?",

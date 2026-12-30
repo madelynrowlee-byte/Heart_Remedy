@@ -353,8 +353,8 @@ function insertBooking(
   db.prepare(
     `INSERT INTO bookings (
       id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
-      format, status, reminder_offsets, is_sample, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[1440,60,15]', 1, ?)`,
+      format, status, reminder_offsets, is_sample, created_at, updated_at, notes
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[1440,60,15]', 1, ?, ?, '')`,
   ).run(
     booking.id,
     booking.clientId,
@@ -366,6 +366,7 @@ function insertBooking(
     booking.time,
     booking.format,
     booking.status,
+    new Date().toISOString(),
     new Date().toISOString(),
   );
 }

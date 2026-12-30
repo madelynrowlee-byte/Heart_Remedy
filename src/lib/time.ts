@@ -92,7 +92,7 @@ export function formatShortDate(dateStr: string) {
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
-function zoneOffsetMs(date: Date, timeZone: string) {
+export function zoneOffsetMs(date: Date, timeZone: string) {
   const parts = getZonedParts(date, timeZone);
   const asUtc = Date.UTC(
     parts.year,
@@ -103,6 +103,14 @@ function zoneOffsetMs(date: Date, timeZone: string) {
     parts.second,
   );
   return asUtc - date.getTime();
+}
+
+export function formatZonedIso(date: Date, timeZone: string) {
+  const parts = getZonedParts(date, timeZone);
+  const offsetMinutes = Math.round(zoneOffsetMs(date, timeZone) / 60000);
+  const sign = offsetMinutes >= 0 ? "+" : "-";
+  const absolute = Math.abs(offsetMinutes);
+  return `${parts.date}T${pad(parts.hour)}:${pad(parts.minute)}:${pad(parts.second)}${sign}${pad(Math.floor(absolute / 60))}:${pad(absolute % 60)}`;
 }
 
 export function zonedLocalToUtc(dateStr: string, time: string, timeZone: string) {

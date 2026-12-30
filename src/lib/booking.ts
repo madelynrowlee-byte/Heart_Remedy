@@ -98,8 +98,8 @@ export function createBooking(input: BookInput) {
     db.prepare(
       `INSERT INTO bookings (
         id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
-        format, status, reminder_offsets, is_sample, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?)`,
+        format, status, reminder_offsets, is_sample, created_at, updated_at, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?, ?, '')`,
     ).run(
       bookingId,
       client.id,
@@ -110,6 +110,7 @@ export function createBooking(input: BookInput) {
       slot.date,
       slot.time,
       input.format,
+      nowIso(),
       nowIso(),
     );
 

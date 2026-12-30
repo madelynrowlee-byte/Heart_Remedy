@@ -24,6 +24,7 @@ export type Settings = {
   timezone: string;
   sealPath: string;
   photoPath: string;
+  docketKeySha256: string;
   paymentOptions: PaymentOption[];
   smsWebhookUrl: string;
   notifyBrowser: boolean;
@@ -89,6 +90,8 @@ export type Booking = {
   reminderOffsets: number[];
   isSample: boolean;
   createdAt: string;
+  updatedAt: string;
+  notes: string;
 };
 
 export type PackagePurchase = {

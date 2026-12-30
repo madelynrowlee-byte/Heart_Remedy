@@ -32,6 +32,19 @@ function ensureSettingsColumns(db: Database.Database) {
   if (!columns.some((column) => column.name === "photo_path")) {
     db.exec("ALTER TABLE settings ADD COLUMN photo_path TEXT NOT NULL DEFAULT '/profile/madelyn-profile.jpg'");
   }
+  if (!columns.some((column) => column.name === "docket_key_sha256")) {
+    db.exec("ALTER TABLE settings ADD COLUMN docket_key_sha256 TEXT NOT NULL DEFAULT ''");
+  }
+  const bookingColumns = db.prepare("PRAGMA table_info(bookings)").all() as { name: string }[];
+  if (bookingColumns.length && !bookingColumns.some((column) => column.name === "updated_at")) {
+    db.exec("ALTER TABLE bookings ADD COLUMN updated_at TEXT NOT NULL DEFAULT ''");
+  }
+  if (bookingColumns.length && !bookingColumns.some((column) => column.name === "notes")) {
+    db.exec("ALTER TABLE bookings ADD COLUMN notes TEXT NOT NULL DEFAULT ''");
+  }
+  if (bookingColumns.length) {
+    db.prepare("UPDATE bookings SET updated_at = created_at WHERE updated_at = '' OR updated_at IS NULL").run();
+  }
 }
 
 function migrate(db: Database.Database) {
@@ -54,6 +67,7 @@ function migrate(db: Database.Database) {
       pin_hash TEXT NOT NULL,
       seal_path TEXT NOT NULL,
       photo_path TEXT NOT NULL DEFAULT '/profile/madelyn-profile.jpg',
+      docket_key_sha256 TEXT NOT NULL DEFAULT '',
       payment_options TEXT NOT NULL,
       sms_webhook_url TEXT NOT NULL DEFAULT '',
       notify_browser INTEGER NOT NULL DEFAULT 1,
@@ -130,6 +144,8 @@ function migrate(db: Database.Database) {
       reminder_offsets TEXT NOT NULL DEFAULT '[1440,60,15]',
       is_sample INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
       FOREIGN KEY (client_id) REFERENCES clients(id)
     );
 

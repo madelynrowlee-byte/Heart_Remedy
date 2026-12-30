@@ -149,6 +149,19 @@ export default function SettingsPage() {
           <input value={pin} onChange={(event) => setPin(event.target.value)} placeholder="Leave blank to keep the current passcode" />
         </label>
         <label className="field">
+          <span>Docket key SHA-256</span>
+          <input
+            value={settings.docketKeySha256}
+            onChange={(event) => setSettings({ ...settings, docketKeySha256: event.target.value.trim() })}
+            placeholder="64-character hex digest from Docket"
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <span className="normal-case tracking-normal">
+            Paste only the SHA-256 digest Docket gives you. Heart Remedy never stores the Docket key itself. Leave blank to turn the appointments API off, unless DOCKET_KEY_SHA256 is set on the server.
+          </span>
+        </label>
+        <label className="field">
           <span>Optional SMS / webhook URL</span>
           <input
             value={settings.smsWebhookUrl}
