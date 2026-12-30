@@ -46,6 +46,9 @@ export default function BalancePage() {
   }
 
   const owed = data?.balanceCents ?? 0;
+  const options = data?.settings.paymentOptions ?? [];
+  const venmo = options.find((option) => option.id === "venmo");
+  const otherOptions = options.filter((option) => option.id !== "venmo");
 
   return (
     <ClientShell>
@@ -53,42 +56,55 @@ export default function BalancePage() {
         <h1 className="serif text-4xl">{owed > 0 ? `You owe ${formatMoney(owed)}` : "You're all caught up!"}</h1>
         <p className="mt-2 muted">
           {owed > 0
-            ? "Choose a payment option below. After you send it, tap the confirmation so Madelyn knows."
+            ? "Pay with Venmo, then tap the confirmation so Madelyn knows."
             : "Thank you. Your Heart Remedy balance is current."}
         </p>
+        {owed > 0 && venmo ? (
+          <div className="mt-5 rounded-2xl bg-[var(--cream)] p-4">
+            <div className="book-amount text-2xl text-[var(--ink)]">{formatMoney(owed)}</div>
+            <p className="mt-1 text-sm muted">Venmo {venmo.handle}</p>
+            {venmo.url ? (
+              <a className="btn btn-primary mt-4 w-full text-base" href={venmo.url}>
+                Pay with Venmo
+              </a>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
-      {(data?.settings.paymentOptions ?? []).length === 0 ? (
+      {options.length === 0 ? (
         <section className="card mb-5 p-5">
           <p className="muted">Madelyn will add payment options here. You can still message her from the Messages page.</p>
         </section>
       ) : null}
 
-      <section className="mb-5 grid gap-3 md:grid-cols-2">
-        {(data?.settings.paymentOptions ?? []).map((option) => (
-          <article key={option.id} className="card p-5">
-            <h2 className="serif text-2xl">{option.label}</h2>
-            <p className="my-2 text-sm muted">{option.instructions}</p>
-            <div className="mb-3 font-medium">{option.handle}</div>
-            <div className="flex flex-wrap gap-2">
-              {option.url ? (
-                <a className="btn btn-primary text-sm" href={option.url} target="_blank" rel="noreferrer">
-                  Open {option.label}
-                </a>
-              ) : null}
-              <button
-                className="btn btn-secondary text-sm"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(option.handle);
-                  setCopied(option.id);
-                }}
-              >
-                {copied === option.id ? "Copied" : "Copy handle"}
-              </button>
-            </div>
-          </article>
-        ))}
-      </section>
+      {otherOptions.length ? (
+        <section className="mb-5 grid gap-3 md:grid-cols-2">
+          {otherOptions.map((option) => (
+            <article key={option.id} className="card p-5">
+              <h2 className="serif text-2xl">{option.label}</h2>
+              <p className="my-2 text-sm muted">{option.instructions}</p>
+              <div className="mb-3 font-medium">{option.handle}</div>
+              <div className="flex flex-wrap gap-2">
+                {option.url ? (
+                  <a className="btn btn-primary text-sm" href={option.url} target="_blank" rel="noreferrer">
+                    Open {option.label}
+                  </a>
+                ) : null}
+                <button
+                  className="btn btn-secondary text-sm"
+                  onClick={async () => {
+                    await navigator.clipboard.writeText(option.handle);
+                    setCopied(option.id);
+                  }}
+                >
+                  {copied === option.id ? "Copied" : "Copy handle"}
+                </button>
+              </div>
+            </article>
+          ))}
+        </section>
+      ) : null}
 
       <button
         className="btn btn-gold mb-6"

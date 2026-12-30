@@ -48,7 +48,38 @@ export function publicEmail(email: string, published: boolean) {
   return email;
 }
 
+export const DEFAULT_VENMO: PaymentOption = {
+  id: "venmo",
+  label: "Venmo",
+  handle: "@Madelyn-Rowley-1",
+  url: "https://venmo.com/u/Madelyn-Rowley-1",
+  instructions: "Send payment with Venmo.",
+};
+
+function venmoProfileUrl(handle: string) {
+  const username = handle.trim().replace(/^@/, "");
+  return username ? `https://venmo.com/u/${username}` : DEFAULT_VENMO.url;
+}
+
+export function withDefaultPaymentOptions(options: PaymentOption[]) {
+  const next = options.map((option) => ({ ...option }));
+  const index = next.findIndex((option) => option.id === "venmo");
+  const current = index >= 0 ? next[index] : null;
+  if (!current || isPlaceholderPayment(current)) {
+    if (index >= 0) next[index] = { ...DEFAULT_VENMO };
+    else next.unshift({ ...DEFAULT_VENMO });
+    return next;
+  }
+  if (!current.url.trim()) {
+    next[index] = { ...current, url: venmoProfileUrl(current.handle) };
+  }
+  return next;
+}
+
 export function publicPaymentOptions(options: PaymentOption[], published: boolean) {
-  if (!published) return [];
-  return options.filter((option) => !isPlaceholderPayment(option));
+  return withDefaultPaymentOptions(options).filter((option) => {
+    if (isPlaceholderPayment(option)) return false;
+    if (option.id === "venmo") return true;
+    return published;
+  });
 }

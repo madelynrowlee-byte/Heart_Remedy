@@ -12,7 +12,7 @@ import {
   mapSettings,
   mapWeekly,
 } from "./mappers";
-import { publicEmail, publicPaymentOptions, publicPhone } from "./placeholders";
+import { publicEmail, publicPaymentOptions, publicPhone, withDefaultPaymentOptions } from "./placeholders";
 import {
   AvailabilityOverride,
   Booking,
@@ -35,7 +35,8 @@ export async function getSettings(): Promise<Settings> {
   const db = await getDb();
   const row = await db.get<Row>("SELECT * FROM settings WHERE id = 1");
   if (!row) throw new Error("Heart Remedy settings are not ready.");
-  return mapSettings(row);
+  const settings = mapSettings(row);
+  return { ...settings, paymentOptions: withDefaultPaymentOptions(settings.paymentOptions) };
 }
 
 export async function getPinHash() {

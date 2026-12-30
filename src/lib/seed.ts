@@ -26,9 +26,9 @@ const paymentOptions = [
   {
     id: "venmo",
     label: "Venmo",
-    handle: "",
-    url: "",
-    instructions: "Add your Venmo handle in Settings before sharing payment details with clients.",
+    handle: "@Madelyn-Rowley-1",
+    url: "https://venmo.com/u/Madelyn-Rowley-1",
+    instructions: "Send payment with Venmo.",
   },
   {
     id: "zelle",
