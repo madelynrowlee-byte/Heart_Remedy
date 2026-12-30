@@ -31,6 +31,8 @@ export type Settings = {
   sampleData: boolean;
   cutoffHour: number;
   cutoffMinute: number;
+  pinMustChange: boolean;
+  profilePublished: boolean;
 };
 
 export type Service = {

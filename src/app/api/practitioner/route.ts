@@ -1,10 +1,8 @@
 import { NextRequest } from "next/server";
-import fs from "fs";
-import path from "path";
-import { hashPin, isPractitioner } from "@/lib/auth";
+import { hashPin, isPractitioner, isWeakPin, pinMustChange } from "@/lib/auth";
 import { cutoffStatus, listSlotsForDate } from "@/lib/availability";
 import { createBooking } from "@/lib/booking";
-import { bumpSync, getDb, getSyncRevision, newId, nowIso } from "@/lib/db";
+import { bumpSync, getDb, getSyncRevision, newId, nowIso, saveUpload, storageStatus } from "@/lib/db";
 import { error, json, readJson } from "@/lib/http";
 import { clearSampleData, seedAll } from "@/lib/seed";
 import {
@@ -38,85 +36,102 @@ async function guard() {
   return null;
 }
 
+async function requireChangedPin() {
+  if (await pinMustChange()) {
+    return error("Change the starter passcode in Settings before using the studio.", 403);
+  }
+  return null;
+}
+
 export async function GET(request: NextRequest) {
   const denied = await guard();
   if (denied) return denied;
   const view = new URL(request.url).searchParams.get("view") ?? "dashboard";
   const clientId = new URL(request.url).searchParams.get("clientId");
+  const mustChange = await pinMustChange();
+
+  if (mustChange && view !== "settings") {
+    return error("Change the starter passcode in Settings before using the studio.", 403);
+  }
 
   if (view === "dashboard") {
-    const bookings = listBookings();
-    const today = localDate(getSettings().timezone);
+    const bookings = await listBookings();
+    const settings = await getSettings();
+    const today = localDate(settings.timezone);
+    const notifications = await listNotifications();
     return json({
-      settings: getSettings(),
-      cutoff: cutoffStatus(),
-      clients: clientSummaries(),
+      settings,
+      cutoff: await cutoffStatus(),
+      clients: await clientSummaries(),
       todayBookings: bookings.filter((booking) => booking.localDate === today && booking.status === "scheduled"),
       upcoming: bookings.filter((booking) => booking.status === "scheduled").slice(0, 8),
-      notifications: listNotifications().slice(0, 8),
-      unreadNotifications: listNotifications().filter((item) => !item.readAt).length,
-      revision: getSyncRevision(),
+      notifications: notifications.slice(0, 8),
+      unreadNotifications: notifications.filter((item) => !item.readAt).length,
+      revision: await getSyncRevision(),
     });
   }
 
   if (view === "availability") {
     return json({
-      settings: getSettings(),
-      weekly: listWeekly(),
-      overrides: listOverrides(),
-      cutoff: cutoffStatus(),
+      settings: await getSettings(),
+      weekly: await listWeekly(),
+      overrides: await listOverrides(),
+      cutoff: await cutoffStatus(),
     });
   }
 
   if (view === "services") {
-    return json({ services: listServices(true) });
+    return json({ services: await listServices(true) });
   }
 
   if (view === "clients") {
-    return json({ clients: clientSummaries() });
+    return json({ clients: await clientSummaries() });
   }
 
   if (view === "client" && clientId) {
-    const client = getClient(clientId);
+    const client = await getClient(clientId);
     if (!client) return error("Client not found.", 404);
-    getDb()
-      .prepare("UPDATE messages SET read_at = ? WHERE client_id = ? AND sender = 'client' AND read_at IS NULL")
-      .run(nowIso(), clientId);
+    const db = await getDb();
+    await db.run("UPDATE messages SET read_at = ? WHERE client_id = ? AND sender = 'client' AND read_at IS NULL", [
+      nowIso(),
+      clientId,
+    ]);
     return json({
-      client: summarizeClient(client),
-      bookings: listBookings({ clientId }),
-      sessions: listSessions(clientId),
-      packages: listPackages(clientId),
-      ledger: listLedger(clientId),
-      messages: listMessages(clientId),
-      services: listServices(true),
-      balanceCents: balanceFor(clientId),
+      client: await summarizeClient(client),
+      bookings: await listBookings({ clientId }),
+      sessions: await listSessions(clientId),
+      packages: await listPackages(clientId),
+      ledger: await listLedger(clientId),
+      messages: await listMessages(clientId),
+      services: await listServices(true),
+      balanceCents: await balanceFor(clientId),
     });
   }
 
   if (view === "messages") {
-    return json({
-      clients: clientSummaries(),
-      threads: clientSummaries().map((client) => ({
-        client,
-        messages: listMessages(client.id),
-      })),
-    });
+    const clients = await clientSummaries();
+    const threads = [];
+    for (const client of clients) {
+      threads.push({ client, messages: await listMessages(client.id) });
+    }
+    return json({ clients, threads });
   }
 
   if (view === "notifications") {
-    return json({ notifications: listNotifications(), settings: getSettings() });
+    return json({ notifications: await listNotifications(), settings: await getSettings() });
   }
 
   if (view === "settings") {
-    return json({ settings: getSettings() });
+    return json({ settings: await getSettings(), storage: storageStatus(), pinMustChange: mustChange });
   }
 
   if (view === "slots") {
     const date = new URL(request.url).searchParams.get("date") ?? "";
     const serviceId = new URL(request.url).searchParams.get("serviceId") ?? "";
-    const service = getService(serviceId) ?? listServices()[0];
-    return json({ slots: service ? listSlotsForDate(date, service.durationMinutes, { ignoreCutoff: true }) : [] });
+    const service = (await getService(serviceId)) ?? (await listServices())[0];
+    return json({
+      slots: service ? await listSlotsForDate(date, service.durationMinutes, { ignoreCutoff: true }) : [],
+    });
   }
 
   return error("Unknown practitioner view.");
@@ -128,77 +143,74 @@ export async function POST(request: NextRequest) {
 
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.includes("multipart/form-data")) {
+    const blocked = await requireChangedPin();
+    if (blocked) return blocked;
     const form = await request.formData();
     const seal = form.get("seal");
     const photo = form.get("photo");
+    const file = seal instanceof File ? seal : photo instanceof File ? photo : null;
+    if (!file) return error("Choose a seal or profile photo to upload.");
+    if (file.size > 2_000_000) return error("Please choose an image smaller than 2 MB.");
+    const bytes = Buffer.from(await file.arrayBuffer());
+    const content = file.type || "image/jpeg";
+    if (!content.startsWith("image/")) return error("Please upload an image file.");
+    const id = await saveUpload(bytes, content);
+    const path = `/api/media/${id}`;
     if (seal instanceof File) {
-      const bytes = Buffer.from(await seal.arrayBuffer());
-      const ext = seal.type.includes("png") ? "png" : seal.type.includes("svg") ? "svg" : "jpg";
-      const filename = `seal-upload.${ext}`;
-      const dest = path.join(process.cwd(), "public", "uploads", filename);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, bytes);
-      updateSettings({ sealPath: `/uploads/${filename}?v=${Date.now()}` });
-      bumpSync();
-      return json({ ok: true, sealPath: getSettings().sealPath });
+      await updateSettings({ sealPath: path });
+      await bumpSync();
+      return json({ ok: true, sealPath: (await getSettings()).sealPath });
     }
-    if (photo instanceof File) {
-      const bytes = Buffer.from(await photo.arrayBuffer());
-      const ext = photo.type.includes("png") ? "png" : photo.type.includes("webp") ? "webp" : "jpg";
-      const filename = `profile-upload.${ext}`;
-      const dest = path.join(process.cwd(), "public", "uploads", filename);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, bytes);
-      updateSettings({ photoPath: `/uploads/${filename}?v=${Date.now()}` });
-      bumpSync();
-      return json({ ok: true, photoPath: getSettings().photoPath });
-    }
-    return error("Choose a seal or profile photo to upload.");
+    await updateSettings({ photoPath: path });
+    await bumpSync();
+    return json({ ok: true, photoPath: (await getSettings()).photoPath });
   }
 
   const body = await readJson<Record<string, unknown>>(request);
   const action = String(body.action ?? "");
-  const db = getDb();
+  if (action !== "saveSettings") {
+    const blocked = await requireChangedPin();
+    if (blocked) return blocked;
+  }
+  const db = await getDb();
 
   try {
     if (action === "saveWeekly") {
       const windows = body.windows as { weekday: number; startTime: string; endTime: string }[];
-      db.prepare("DELETE FROM weekly_availability").run();
-      const insert = db.prepare(
-        "INSERT INTO weekly_availability (id, weekday, start_time, end_time) VALUES (?, ?, ?, ?)",
-      );
-      windows.forEach((window) => insert.run(newId(), window.weekday, window.startTime, window.endTime));
-      bumpSync();
-      return json({ weekly: listWeekly() });
+      await db.run("DELETE FROM weekly_availability");
+      for (const window of windows) {
+        await db.run("INSERT INTO weekly_availability (id, weekday, start_time, end_time) VALUES (?, ?, ?, ?)", [
+          newId(),
+          window.weekday,
+          window.startTime,
+          window.endTime,
+        ]);
+      }
+      await bumpSync();
+      return json({ weekly: await listWeekly() });
     }
 
     if (action === "addOverride") {
-      db.prepare(
+      await db.run(
         `INSERT INTO availability_overrides (id, date, kind, start_time, end_time, note)
          VALUES (?, ?, ?, ?, ?, ?)`,
-      ).run(
-        newId(),
-        body.date,
-        body.kind,
-        body.startTime || null,
-        body.endTime || null,
-        body.note ?? "",
+        [newId(), body.date, body.kind, body.startTime || null, body.endTime || null, body.note ?? ""],
       );
-      bumpSync();
-      return json({ overrides: listOverrides() });
+      await bumpSync();
+      return json({ overrides: await listOverrides() });
     }
 
     if (action === "deleteOverride") {
-      db.prepare("DELETE FROM availability_overrides WHERE id = ?").run(body.id);
-      bumpSync();
-      return json({ overrides: listOverrides() });
+      await db.run("DELETE FROM availability_overrides WHERE id = ?", [String(body.id)]);
+      await bumpSync();
+      return json({ overrides: await listOverrides() });
     }
 
     if (action === "saveService") {
       const id = String(body.id || newId());
-      const existing = getService(id);
-      const sortOrder = existing?.sortOrder ?? listServices(true).length + 1;
-      db.prepare(
+      const existing = await getService(id);
+      const sortOrder = existing?.sortOrder ?? (await listServices(true)).length + 1;
+      await db.run(
         `INSERT INTO services (
           id, name, description, kind, duration_minutes, price_cents, session_count, compare_at_cents,
           allow_phone, allow_in_person, enabled, sort_order
@@ -209,214 +221,248 @@ export async function POST(request: NextRequest) {
           session_count = excluded.session_count, compare_at_cents = excluded.compare_at_cents,
           allow_phone = excluded.allow_phone, allow_in_person = excluded.allow_in_person,
           enabled = excluded.enabled`,
-      ).run(
-        id,
-        body.name,
-        body.description,
-        body.kind,
-        Number(body.durationMinutes),
-        Number(body.priceCents),
-        Number(body.sessionCount || 1),
-        body.compareAtCents == null || body.compareAtCents === "" ? null : Number(body.compareAtCents),
-        body.allowPhone ? 1 : 0,
-        body.allowInPerson ? 1 : 0,
-        body.enabled === false ? 0 : 1,
-        sortOrder,
+        [
+          id,
+          body.name,
+          body.description ?? "",
+          body.kind,
+          Number(body.durationMinutes),
+          Number(body.priceCents),
+          Number(body.sessionCount || 1),
+          body.compareAtCents == null || body.compareAtCents === "" ? null : Number(body.compareAtCents),
+          body.allowPhone ? 1 : 0,
+          body.allowInPerson ? 1 : 0,
+          body.enabled === false ? 0 : 1,
+          sortOrder,
+        ],
       );
-      bumpSync();
-      return json({ services: listServices(true) });
+      await bumpSync();
+      return json({ services: await listServices(true) });
     }
 
     if (action === "reorderServices") {
       const ids = body.ids as string[];
-      ids.forEach((id, index) => {
-        db.prepare("UPDATE services SET sort_order = ? WHERE id = ?").run(index + 1, id);
-      });
-      bumpSync();
-      return json({ services: listServices(true) });
+      for (const [index, id] of ids.entries()) {
+        await db.run("UPDATE services SET sort_order = ? WHERE id = ?", [index + 1, id]);
+      }
+      await bumpSync();
+      return json({ services: await listServices(true) });
     }
 
     if (action === "deleteService") {
-      db.prepare("UPDATE services SET enabled = 0 WHERE id = ?").run(body.id);
-      bumpSync();
-      return json({ services: listServices(true) });
+      await db.run("UPDATE services SET enabled = 0 WHERE id = ?", [String(body.id)]);
+      await bumpSync();
+      return json({ services: await listServices(true) });
     }
 
     if (action === "saveClient") {
       const id = String(body.id || newId());
-      const existing = getClient(id);
+      const existing = await getClient(id);
       if (existing) {
-        db.prepare(
-          `UPDATE clients SET name = ?, email = ?, phone = ?, start_date = ?, notes = ? WHERE id = ?`,
-        ).run(body.name, body.email ?? "", body.phone ?? "", body.startDate, body.notes ?? "", id);
-      } else {
-        db.prepare(
-          `INSERT INTO clients (id, name, email, phone, access_code, start_date, notes, is_sample, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
-        ).run(
-          id,
+        await db.run(`UPDATE clients SET name = ?, email = ?, phone = ?, start_date = ?, notes = ? WHERE id = ?`, [
           body.name,
           body.email ?? "",
           body.phone ?? "",
-          String(body.accessCode || Math.floor(1000 + Math.random() * 9000)),
-          body.startDate || localDate(getSettings().timezone),
+          body.startDate,
           body.notes ?? "",
-          nowIso(),
+          id,
+        ]);
+      } else {
+        await db.run(
+          `INSERT INTO clients (id, name, email, phone, access_code, start_date, notes, is_sample, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+          [
+            id,
+            body.name,
+            body.email ?? "",
+            body.phone ?? "",
+            String(body.accessCode || Math.floor(1000 + Math.random() * 9000)),
+            body.startDate || localDate((await getSettings()).timezone),
+            body.notes ?? "",
+            nowIso(),
+          ],
         );
       }
-      bumpSync();
-      return json({ client: summarizeClient(getClient(id)!) });
+      await bumpSync();
+      const saved = await getClient(id);
+      return json({ client: saved ? await summarizeClient(saved) : null });
     }
 
     if (action === "saveSession") {
       const id = String(body.id || newId());
       const emotions = (body.trappedEmotions as string[]) ?? [];
-      const existing = db.prepare("SELECT id FROM session_records WHERE id = ?").get(id);
+      const existing = await db.get("SELECT id FROM session_records WHERE id = ?", [id]);
       if (existing) {
-        db.prepare(
+        await db.run(
           `UPDATE session_records SET format = ?, trapped_emotions = ?, notes = ?, local_date = ?, updated_at = ? WHERE id = ?`,
-        ).run(body.format, JSON.stringify(emotions), body.notes ?? "", body.localDate, nowIso(), id);
+          [body.format, JSON.stringify(emotions), body.notes ?? "", body.localDate, nowIso(), id],
+        );
         if (body.bookingId) {
-          db.prepare("UPDATE bookings SET format = ?, notes = ?, updated_at = ? WHERE id = ?").run(
+          await db.run("UPDATE bookings SET format = ?, notes = ?, updated_at = ? WHERE id = ?", [
             body.format,
             body.notes ?? "",
             nowIso(),
             body.bookingId,
-          );
+          ]);
         }
       } else {
-        db.prepare(
+        await db.run(
           `INSERT INTO session_records (
             id, booking_id, client_id, occurred_at, local_date, format, trapped_emotions, notes, is_sample, created_at, updated_at
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
-        ).run(
-          id,
-          body.bookingId || null,
-          body.clientId,
-          nowIso(),
-          body.localDate,
-          body.format,
-          JSON.stringify(emotions),
-          body.notes ?? "",
-          nowIso(),
-          nowIso(),
+          [
+            id,
+            body.bookingId || null,
+            body.clientId,
+            nowIso(),
+            body.localDate,
+            body.format,
+            JSON.stringify(emotions),
+            body.notes ?? "",
+            nowIso(),
+            nowIso(),
+          ],
         );
         if (body.bookingId) {
-          db.prepare("UPDATE bookings SET status = 'completed', format = ?, notes = ?, updated_at = ? WHERE id = ?").run(
-          body.format,
-          body.notes ?? "",
-          nowIso(),
-          body.bookingId,
-        );
+          await db.run("UPDATE bookings SET status = 'completed', format = ?, notes = ?, updated_at = ? WHERE id = ?", [
+            body.format,
+            body.notes ?? "",
+            nowIso(),
+            body.bookingId,
+          ]);
         }
       }
-      bumpSync();
-      return json({ sessions: listSessions(String(body.clientId)) });
+      await bumpSync();
+      return json({ sessions: await listSessions(String(body.clientId)) });
     }
 
     if (action === "recordPayment") {
-      db.prepare(
+      await db.run(
         `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
          VALUES (?, ?, 'payment', ?, ?, ?, NULL, NULL, ?)`,
-      ).run(newId(), body.clientId, Number(body.amountCents), body.description || "Payment received", body.method ?? "", nowIso());
-      bumpSync();
-      return json({ balanceCents: balanceFor(String(body.clientId)), ledger: listLedger(String(body.clientId)) });
+        [newId(), body.clientId, Number(body.amountCents), body.description || "Payment received", body.method ?? "", nowIso()],
+      );
+      await bumpSync();
+      return json({
+        balanceCents: await balanceFor(String(body.clientId)),
+        ledger: await listLedger(String(body.clientId)),
+      });
     }
 
     if (action === "adjustBalance") {
-      db.prepare(
+      await db.run(
         `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
          VALUES (?, ?, 'adjustment', ?, ?, '', NULL, NULL, ?)`,
-      ).run(newId(), body.clientId, Number(body.amountCents), body.description || "Balance adjustment", nowIso());
-      bumpSync();
-      return json({ balanceCents: balanceFor(String(body.clientId)), ledger: listLedger(String(body.clientId)) });
+        [newId(), body.clientId, Number(body.amountCents), body.description || "Balance adjustment", nowIso()],
+      );
+      await bumpSync();
+      return json({
+        balanceCents: await balanceFor(String(body.clientId)),
+        ledger: await listLedger(String(body.clientId)),
+      });
     }
 
     if (action === "addCharge") {
-      db.prepare(
+      await db.run(
         `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
          VALUES (?, ?, 'charge', ?, ?, '', NULL, NULL, ?)`,
-      ).run(newId(), body.clientId, Number(body.amountCents), body.description || "Session charge", nowIso());
-      bumpSync();
-      return json({ balanceCents: balanceFor(String(body.clientId)), ledger: listLedger(String(body.clientId)) });
+        [newId(), body.clientId, Number(body.amountCents), body.description || "Session charge", nowIso()],
+      );
+      await bumpSync();
+      return json({
+        balanceCents: await balanceFor(String(body.clientId)),
+        ledger: await listLedger(String(body.clientId)),
+      });
     }
 
     if (action === "sendMessage") {
-      const client = getClient(String(body.clientId));
+      const client = await getClient(String(body.clientId));
       if (!client) return error("Client not found.", 404);
-      db.prepare(
+      await db.run(
         `INSERT INTO messages (id, client_id, sender, body, created_at, read_at) VALUES (?, ?, 'practitioner', ?, ?, NULL)`,
-      ).run(newId(), client.id, String(body.body ?? "").trim(), nowIso());
-      bumpSync();
-      return json({ messages: listMessages(client.id) });
+        [newId(), client.id, String(body.body ?? "").trim(), nowIso()],
+      );
+      await bumpSync();
+      return json({ messages: await listMessages(client.id) });
     }
 
     if (action === "markNotificationsRead") {
-      db.prepare("UPDATE notifications SET read_at = ? WHERE read_at IS NULL").run(nowIso());
-      bumpSync();
-      return json({ notifications: listNotifications() });
+      await db.run("UPDATE notifications SET read_at = ? WHERE read_at IS NULL", [nowIso()]);
+      await bumpSync();
+      return json({ notifications: await listNotifications() });
     }
 
     if (action === "saveSettings") {
+      const current = await getSettings();
       const pin = typeof body.pin === "string" ? body.pin.trim() : "";
-      updateSettings({
-        practitionerName: String(body.practitionerName ?? getSettings().practitionerName),
-        businessName: String(body.businessName ?? getSettings().businessName),
-        tagline: String(body.tagline ?? getSettings().tagline),
-        description: String(body.description ?? getSettings().description),
-        phone: String(body.phone ?? getSettings().phone),
-        email: String(body.email ?? getSettings().email),
-        serviceArea: String(body.serviceArea ?? getSettings().serviceArea),
-        timezone: String(body.timezone ?? getSettings().timezone),
-        paymentOptions: (body.paymentOptions as PaymentOption[]) ?? getSettings().paymentOptions,
-        smsWebhookUrl: String(body.smsWebhookUrl ?? getSettings().smsWebhookUrl),
-        docketKeySha256: normalizeDocketDigest(body.docketKeySha256 ?? getSettings().docketKeySha256),
+      const mustChange = await pinMustChange();
+      if (mustChange && !pin) {
+        return error("Choose a new passcode before saving. Use at least 6 characters.");
+      }
+      if (pin && isWeakPin(pin)) {
+        return error("Choose a passcode with at least 6 characters. Do not reuse the starter passcode.");
+      }
+      await updateSettings({
+        practitionerName: String(body.practitionerName ?? current.practitionerName),
+        businessName: String(body.businessName ?? current.businessName),
+        tagline: String(body.tagline ?? current.tagline),
+        description: String(body.description ?? current.description),
+        phone: String(body.phone ?? current.phone),
+        email: String(body.email ?? current.email),
+        serviceArea: String(body.serviceArea ?? current.serviceArea),
+        timezone: String(body.timezone ?? current.timezone),
+        paymentOptions: (body.paymentOptions as PaymentOption[]) ?? current.paymentOptions,
+        smsWebhookUrl: String(body.smsWebhookUrl ?? current.smsWebhookUrl),
+        docketKeySha256: normalizeDocketDigest(body.docketKeySha256 ?? current.docketKeySha256),
         notifyBrowser: Boolean(body.notifyBrowser),
+        profilePublished: true,
         pinHash: pin ? hashPin(pin) : undefined,
+        pinMustChange: pin ? false : current.pinMustChange,
       });
-      bumpSync();
-      return json({ settings: getSettings() });
+      await bumpSync();
+      return json({ settings: await getSettings(), storage: storageStatus() });
     }
 
     if (action === "resetSeal") {
-      updateSettings({ sealPath: "/seal/official-seal.png" });
-      bumpSync();
-      return json({ settings: getSettings() });
+      await updateSettings({ sealPath: "/seal/official-seal.png" });
+      await bumpSync();
+      return json({ settings: await getSettings() });
     }
 
     if (action === "resetPhoto") {
-      updateSettings({ photoPath: "/profile/madelyn-profile.jpg" });
-      bumpSync();
-      return json({ settings: getSettings() });
+      await updateSettings({ photoPath: "/profile/madelyn-profile.jpg" });
+      await bumpSync();
+      return json({ settings: await getSettings() });
     }
 
     if (action === "clearSampleData") {
-      clearSampleData(db);
-      bumpSync();
+      await clearSampleData();
+      await bumpSync();
       return json({ ok: true });
     }
 
     if (action === "restoreSampleData") {
-      seedAll(db);
-      bumpSync();
+      await seedAll();
+      await bumpSync();
       return json({ ok: true });
     }
 
     if (action === "cancelBooking") {
-      const booking = getBooking(String(body.bookingId));
+      const booking = await getBooking(String(body.bookingId));
       if (!booking) return error("Booking not found.", 404);
-      db.prepare("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?").run(nowIso(), booking.id);
+      await db.run("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?", [nowIso(), booking.id]);
       if (booking.packagePurchaseId) {
-        db.prepare(
-          "UPDATE package_purchases SET sessions_used = MAX(sessions_used - 1, 0) WHERE id = ?",
-        ).run(booking.packagePurchaseId);
+        await db.run(
+          "UPDATE package_purchases SET sessions_used = CASE WHEN sessions_used > 0 THEN sessions_used - 1 ELSE 0 END WHERE id = ?",
+          [booking.packagePurchaseId],
+        );
       }
-      bumpSync();
+      await bumpSync();
       return json({ ok: true });
     }
 
     if (action === "bookForClient") {
-      const result = createBooking({
+      const result = await createBooking({
         serviceId: String(body.serviceId),
         date: String(body.date),
         time: String(body.time),
@@ -432,13 +478,13 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "createTestNotification") {
-      createNotification({
+      await createNotification({
         kind: "message",
         title: "Test notification",
         body: "This is a sample alert so you can confirm notifications are working.",
       });
-      bumpSync();
-      return json({ notifications: listNotifications() });
+      await bumpSync();
+      return json({ notifications: await listNotifications() });
     }
 
     return error("Unknown practitioner action.");

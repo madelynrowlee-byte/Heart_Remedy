@@ -24,7 +24,8 @@ export default function ContactPage() {
     api<HomeData>("/api/public?view=home").then(setData).catch(() => undefined);
   }, []);
 
-  const phone = data?.profile.phone ?? "(801) 555-0199";
+  const phone = data?.profile.phone ?? "";
+  const email = data?.profile.email ?? "";
 
   return (
     <ClientShell>
@@ -42,17 +43,21 @@ export default function ContactPage() {
           <p className="mt-1 text-sm muted">A text is the easiest way to reach Madelyn about scheduling, travel, or anything that comes up.</p>
         </div>
         <div className="mb-5 grid gap-2 text-sm">
-          <div>Phone: {phone}</div>
-          <div>Email: {data?.profile.email}</div>
+          <div>Phone: {phone || "Madelyn will add her phone number here."}</div>
+          <div>Email: {email || "Madelyn will add her email here."}</div>
           <div>Area: {data?.profile.serviceArea}</div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <a className="btn btn-primary" href={smsHref(phone, "Hi Madelyn, I have a question about Heart Remedy.")}>
-            Text Madelyn
-          </a>
-          <a className="btn btn-secondary" href={telHref(phone)}>
-            Call
-          </a>
+          {phone ? (
+            <>
+              <a className="btn btn-primary" href={smsHref(phone, "Hi Madelyn, I have a question about Heart Remedy.")}>
+                Text Madelyn
+              </a>
+              <a className="btn btn-secondary" href={telHref(phone)}>
+                Call
+              </a>
+            </>
+          ) : null}
           <a className="btn btn-gold" href="/api/vcard">
             Download My Contact
           </a>

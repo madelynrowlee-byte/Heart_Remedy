@@ -3,26 +3,27 @@ import {
   clearClientSession,
   clearPractitionerSession,
   getClientId,
+  getPinHash,
   isPractitioner,
+  pinMustChange,
   setClientSession,
   setPractitionerSession,
   verifyPin,
 } from "@/lib/auth";
 import { error, json, readJson } from "@/lib/http";
-import { findClientForLogin, getClient, getPinHash, publicProfile } from "@/lib/store";
+import { findClientForLogin, getClient, publicProfile } from "@/lib/store";
 
 export const runtime = "nodejs";
 
 export async function GET() {
   const practitioner = await isPractitioner();
   const clientId = await getClientId();
-  const client = clientId ? getClient(clientId) : null;
+  const client = clientId ? await getClient(clientId) : null;
   return json({
     practitioner,
-    client: client
-      ? { id: client.id, name: client.name, email: client.email, phone: client.phone }
-      : null,
-    profile: publicProfile(),
+    pinMustChange: practitioner ? await pinMustChange() : false,
+    client: client ? { id: client.id, name: client.name, email: client.email, phone: client.phone } : null,
+    profile: await publicProfile(),
   });
 }
 
@@ -46,18 +47,18 @@ export async function POST(request: NextRequest) {
   }
 
   if (body.role === "practitioner") {
-    if (!body.pin || !verifyPin(body.pin, getPinHash())) {
+    if (!body.pin || !verifyPin(body.pin, await getPinHash())) {
       return error("That passcode did not match.", 401);
     }
     await setPractitionerSession();
-    return json({ ok: true });
+    return json({ ok: true, pinMustChange: await pinMustChange() });
   }
 
   if (body.role === "client") {
     if (!body.identifier || !body.accessCode) {
       return error("Enter your email or phone and access code.");
     }
-    const client = findClientForLogin(body.identifier, body.accessCode);
+    const client = await findClientForLogin(body.identifier, body.accessCode);
     if (!client) return error("We could not find that client sign-in.", 401);
     await setClientSession(client.id);
     return json({

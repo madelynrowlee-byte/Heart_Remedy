@@ -8,12 +8,16 @@ export function buildVCard(settings: Settings) {
     `FN:${escapeVCard(settings.practitionerName)}`,
     `N:${escapeVCard(lastName(settings.practitionerName))};${escapeVCard(firstName(settings.practitionerName))};;;`,
     `ORG:${escapeVCard(settings.businessName)}`,
-    `TITLE:Emotion Code Practitioner`,
-    `TEL;TYPE=CELL:${toE164(settings.phone) || settings.phone}`,
-    `EMAIL;TYPE=INTERNET:${settings.email}`,
-    `NOTE:Text preferred for questions or problems. ${escapeVCard(settings.serviceArea)}`,
-    "END:VCARD",
+    "TITLE:Emotion Code Practitioner",
   ];
+  if (settings.phone) {
+    lines.push(`TEL;TYPE=CELL:${toE164(settings.phone) || settings.phone}`);
+  }
+  if (settings.email) {
+    lines.push(`EMAIL;TYPE=INTERNET:${settings.email}`);
+  }
+  lines.push(`NOTE:Text preferred for questions or problems. ${escapeVCard(settings.serviceArea)}`);
+  lines.push("END:VCARD");
   return `${lines.join("\r\n")}\r\n`;
 }
 

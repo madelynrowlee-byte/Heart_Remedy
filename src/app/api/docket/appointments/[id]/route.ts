@@ -5,23 +5,23 @@ import { json, readJson } from "@/lib/http";
 export const runtime = "nodejs";
 
 export async function PATCH(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const denied = guardDocket(request);
+  const denied = await guardDocket(request);
   if (denied) return denied;
   try {
     const { id } = await context.params;
     const body = await readJson<Record<string, unknown>>(request);
-    return json({ appointment: updateDocketAppointment(id, body) });
+    return json({ appointment: await updateDocketAppointment(id, body) });
   } catch (err) {
     return docketError(err);
   }
 }
 
 export async function DELETE(request: NextRequest, context: { params: Promise<{ id: string }> }) {
-  const denied = guardDocket(request);
+  const denied = await guardDocket(request);
   if (denied) return denied;
   try {
     const { id } = await context.params;
-    return json(cancelDocketAppointment(id));
+    return json(await cancelDocketAppointment(id));
   } catch (err) {
     return docketError(err);
   }

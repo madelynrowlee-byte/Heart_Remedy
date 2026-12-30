@@ -21,9 +21,10 @@ export function PractitionerShell({ children }: { children: ReactNode }) {
   const [unread, setUnread] = useState(0);
 
   useEffect(() => {
-    api<{ practitioner: boolean }>("/api/auth")
+    api<{ practitioner: boolean; pinMustChange?: boolean }>("/api/auth")
       .then((data) => {
         if (!data.practitioner) router.replace("/practitioner/login");
+        else if (data.pinMustChange && pathname !== "/practitioner/settings") router.replace("/practitioner/settings");
         else setReady(true);
       })
       .catch(() => router.replace("/practitioner/login"));

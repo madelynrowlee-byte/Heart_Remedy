@@ -7,7 +7,6 @@ import {
   createNotification,
   getBooking,
   getClient,
-  getSettings,
   listBookings,
   listLedger,
   listMessages,
@@ -24,7 +23,7 @@ export const runtime = "nodejs";
 async function requireClient() {
   const clientId = await getClientId();
   if (!clientId) return { error: error("Please sign in to see your Heart Remedy account.", 401) };
-  const client = getClient(clientId);
+  const client = await getClient(clientId);
   if (!client) return { error: error("Please sign in again.", 401) };
   return { client };
 }
@@ -33,25 +32,28 @@ export async function GET() {
   const auth = await requireClient();
   if ("error" in auth && auth.error) return auth.error;
   const client = auth.client!;
-  getDb()
-    .prepare("UPDATE messages SET read_at = ? WHERE client_id = ? AND sender = 'practitioner' AND read_at IS NULL")
-    .run(nowIso(), client.id);
+  const db = await getDb();
+  await db.run("UPDATE messages SET read_at = ? WHERE client_id = ? AND sender = 'practitioner' AND read_at IS NULL", [
+    nowIso(),
+    client.id,
+  ]);
 
-  const bookings = listBookings({ clientId: client.id });
+  const profile = await publicProfile();
+  const bookings = await listBookings({ clientId: client.id });
   return json({
-    profile: publicProfile(),
-    client: summarizeClient(client),
+    profile,
+    client: await summarizeClient(client),
     bookings,
-    sessions: listSessions(client.id),
-    packages: listPackages(client.id),
-    ledger: listLedger(client.id),
-    messages: listMessages(client.id),
-    services: listServices(),
-    balanceCents: balanceFor(client.id),
+    sessions: await listSessions(client.id),
+    packages: await listPackages(client.id),
+    ledger: await listLedger(client.id),
+    messages: await listMessages(client.id),
+    services: await listServices(),
+    balanceCents: await balanceFor(client.id),
     settings: {
-      paymentOptions: getSettings().paymentOptions,
-      phone: getSettings().phone,
-      timezone: getSettings().timezone,
+      paymentOptions: profile.paymentOptions,
+      phone: profile.phone,
+      timezone: profile.timezone,
     },
   });
 }
@@ -62,38 +64,39 @@ export async function POST(request: NextRequest) {
   const client = auth.client!;
   const body = await readJson<Record<string, unknown>>(request);
   const action = String(body.action ?? "");
-  const db = getDb();
+  const db = await getDb();
 
   if (action === "sendMessage") {
     const text = String(body.body ?? "").trim();
     if (!text) return error("Write a message first.");
-    db.prepare(
+    await db.run(
       `INSERT INTO messages (id, client_id, sender, body, created_at, read_at) VALUES (?, ?, 'client', ?, ?, NULL)`,
-    ).run(newId(), client.id, text, nowIso());
-    createNotification({
+      [newId(), client.id, text, nowIso()],
+    );
+    await createNotification({
       kind: "message",
       title: `${client.name} sent a message`,
       body: text,
       clientId: client.id,
     });
-    bumpSync();
+    await bumpSync();
     void maybeSendWebhook({
       type: "message",
       clientName: client.name,
       phone: client.phone,
       body: text,
     });
-    return json({ messages: listMessages(client.id) });
+    return json({ messages: await listMessages(client.id) });
   }
 
   if (action === "paymentSent") {
-    createNotification({
+    await createNotification({
       kind: "payment",
       title: `${client.name} marked a payment as sent`,
       body: String(body.note || "Client tapped I've sent payment."),
       clientId: client.id,
     });
-    bumpSync();
+    await bumpSync();
     void maybeSendWebhook({
       type: "payment",
       clientName: client.name,
@@ -103,11 +106,11 @@ export async function POST(request: NextRequest) {
   }
 
   if (action === "saveReminders") {
-    const booking = getBooking(String(body.bookingId));
+    const booking = await getBooking(String(body.bookingId));
     if (!booking || booking.clientId !== client.id) return error("Session not found.", 404);
     const offsets = Array.isArray(body.offsets) ? (body.offsets as number[]) : [1440, 60, 15];
-    db.prepare("UPDATE bookings SET reminder_offsets = ? WHERE id = ?").run(JSON.stringify(offsets), booking.id);
-    bumpSync();
+    await db.run("UPDATE bookings SET reminder_offsets = ? WHERE id = ?", [JSON.stringify(offsets), booking.id]);
+    await bumpSync();
     return json({ ok: true, offsets });
   }
 

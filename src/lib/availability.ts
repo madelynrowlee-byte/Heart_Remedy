@@ -15,8 +15,8 @@ import { Slot } from "./types";
 
 type Window = { startTime: string; endTime: string };
 
-export function cutoffStatus(now = new Date()) {
-  const settings = getSettings();
+export async function cutoffStatus(now = new Date()) {
+  const settings = await getSettings();
   const active = isCutoffActive(settings.timezone, settings.cutoffHour, settings.cutoffMinute, now);
   const today = localDate(settings.timezone, now);
   return {
@@ -32,8 +32,8 @@ export function cutoffStatus(now = new Date()) {
   };
 }
 
-function windowsForDate(date: string): Window[] {
-  const overrides = listOverrides().filter((item) => item.date === date);
+async function windowsForDate(date: string): Promise<Window[]> {
+  const overrides = (await listOverrides()).filter((item) => item.date === date);
   if (overrides.some((item) => item.kind === "blocked" && !item.startTime && !item.endTime)) {
     return [];
   }
@@ -42,7 +42,7 @@ function windowsForDate(date: string): Window[] {
     return openOverrides.map((item) => ({ startTime: item.startTime!, endTime: item.endTime! }));
   }
   const weekday = weekdayOf(date);
-  let windows = listWeekly()
+  let windows = (await listWeekly())
     .filter((item) => item.weekday === weekday)
     .map((item) => ({ startTime: item.startTime, endTime: item.endTime }));
 
@@ -74,16 +74,20 @@ function subtractBlocked(windows: Window[], blocked: Window[]) {
   return result;
 }
 
-export function listSlotsForDate(date: string, durationMinutes: number, options?: { ignoreCutoff?: boolean; now?: Date }) {
-  const settings = getSettings();
+export async function listSlotsForDate(
+  date: string,
+  durationMinutes: number,
+  options?: { ignoreCutoff?: boolean; now?: Date },
+) {
+  const settings = await getSettings();
   const now = options?.now ?? new Date();
   if (!options?.ignoreCutoff && !isDateBookableForClients(date, settings.timezone, settings.cutoffHour, settings.cutoffMinute, now)) {
     return [] as Slot[];
   }
   if (date < localDate(settings.timezone, now) && !options?.ignoreCutoff) return [] as Slot[];
 
-  const windows = windowsForDate(date);
-  const bookings = listBookings({ status: "scheduled" }).filter((booking) => booking.localDate === date);
+  const windows = await windowsForDate(date);
+  const bookings = (await listBookings({ status: "scheduled" })).filter((booking) => booking.localDate === date);
   const slots: Slot[] = [];
   const nowParts = getZonedParts(now, settings.timezone);
 
@@ -99,7 +103,7 @@ export function listSlotsForDate(date: string, durationMinutes: number, options?
         const bookedEnd = new Date(booking.endsAt).getTime();
         return startsAt.getTime() < bookedEnd && endsAt.getTime() > bookedStart;
       });
-      const inPast = date === nowParts.date && (nowParts.hour * 60 + nowParts.minute) >= cursor;
+      const inPast = date === nowParts.date && nowParts.hour * 60 + nowParts.minute >= cursor;
       if (!overlaps && !inPast) {
         slots.push({
           date,
@@ -115,8 +119,8 @@ export function listSlotsForDate(date: string, durationMinutes: number, options?
   return slots;
 }
 
-export function listOpenDates(durationMinutes: number, days = 28) {
-  const settings = getSettings();
+export async function listOpenDates(durationMinutes: number, days = 28) {
+  const settings = await getSettings();
   const today = localDate(settings.timezone);
   const dates: { date: string; slotCount: number; lockedByCutoff: boolean }[] = [];
   for (let i = 0; i < days; i += 1) {
@@ -127,14 +131,14 @@ export function listOpenDates(durationMinutes: number, days = 28) {
       settings.cutoffHour,
       settings.cutoffMinute,
     );
-    const slotCount = lockedByCutoff ? 0 : listSlotsForDate(date, durationMinutes).length;
+    const slotCount = lockedByCutoff ? 0 : (await listSlotsForDate(date, durationMinutes)).length;
     dates.push({ date, slotCount, lockedByCutoff });
   }
   return dates;
 }
 
-export function assertSlotAvailable(date: string, time: string, durationMinutes: number, ignoreCutoff = false) {
-  const slots = listSlotsForDate(date, durationMinutes, { ignoreCutoff });
+export async function assertSlotAvailable(date: string, time: string, durationMinutes: number, ignoreCutoff = false) {
+  const slots = await listSlotsForDate(date, durationMinutes, { ignoreCutoff });
   const slot = slots.find((item) => item.time === time);
   if (!slot) {
     throw new Error("That time is no longer available.");

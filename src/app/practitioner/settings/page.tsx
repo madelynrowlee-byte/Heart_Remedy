@@ -10,9 +10,17 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [pin, setPin] = useState("");
   const [saved, setSaved] = useState("");
+  const [pinMustChange, setPinMustChange] = useState(false);
+  const [storage, setStorage] = useState<{ engine: string; durable: boolean } | null>(null);
 
   const load = useCallback(() => {
-    api<{ settings: Settings }>("/api/practitioner?view=settings").then((data) => setSettings(data.settings));
+    api<{ settings: Settings; pinMustChange?: boolean; storage?: { engine: string; durable: boolean } }>(
+      "/api/practitioner?view=settings",
+    ).then((data) => {
+      setSettings(data.settings);
+      setPinMustChange(Boolean(data.pinMustChange || data.settings.pinMustChange));
+      setStorage(data.storage ?? null);
+    });
   }, []);
 
   useEffect(() => {
@@ -22,6 +30,10 @@ export default function SettingsPage() {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (!settings) return;
+    if ((pinMustChange || pin) && pin.trim().length < 6) {
+      setSaved("Choose a new passcode with at least 6 characters.");
+      return;
+    }
     await api("/api/practitioner", {
       method: "POST",
       body: JSON.stringify({ action: "saveSettings", ...settings, pin }),
@@ -49,6 +61,26 @@ export default function SettingsPage() {
   return (
     <PractitionerShell>
       <h1 className="serif mb-4 text-4xl">Settings</h1>
+      {pinMustChange ? (
+        <section className="card mb-5 p-5">
+          <h2 className="serif text-2xl">Change your passcode</h2>
+          <p className="mt-2 muted">
+            The starter passcode cannot stay in place. Enter a new passcode with at least 6 characters, then save settings.
+          </p>
+        </section>
+      ) : null}
+      {storage && !storage.durable ? (
+        <section className="card mb-5 p-5">
+          <h2 className="serif text-2xl">Connect durable storage</h2>
+          <p className="mt-2 muted">
+            Bookings, notes, and settings are not permanently saved yet. Connect a Neon Postgres database in Vercel and set
+            DATABASE_URL before sharing Heart Remedy with clients.
+          </p>
+        </section>
+      ) : null}
+      {storage?.durable ? (
+        <p className="mb-4 text-sm muted">Bookings, settings, and uploaded photos are saved to the hosted database.</p>
+      ) : null}
       <form className="card mb-5 grid gap-3 p-5" onSubmit={save}>
         <div className="flex items-center gap-4">
           <SealBadge src={settings.sealPath} size={96} />
@@ -130,12 +162,23 @@ export default function SettingsPage() {
         </label>
         <label className="field">
           <span>Phone · text preferred</span>
-          <input value={settings.phone} onChange={(event) => setSettings({ ...settings, phone: event.target.value })} />
+          <input
+            value={settings.phone}
+            onChange={(event) => setSettings({ ...settings, phone: event.target.value })}
+            placeholder="Your real phone number"
+          />
         </label>
         <label className="field">
           <span>Email</span>
-          <input value={settings.email} onChange={(event) => setSettings({ ...settings, email: event.target.value })} />
+          <input
+            value={settings.email}
+            onChange={(event) => setSettings({ ...settings, email: event.target.value })}
+            placeholder="Your real email"
+          />
         </label>
+        <p className="text-sm muted">
+          Clients only see your phone, email, and payment handles after you save them here. Placeholder or sample values stay hidden.
+        </p>
         <label className="field">
           <span>Service area</span>
           <input value={settings.serviceArea} onChange={(event) => setSettings({ ...settings, serviceArea: event.target.value })} />
@@ -145,8 +188,14 @@ export default function SettingsPage() {
           <input value={settings.timezone} onChange={(event) => setSettings({ ...settings, timezone: event.target.value })} />
         </label>
         <label className="field">
-          <span>New passcode</span>
-          <input value={pin} onChange={(event) => setPin(event.target.value)} placeholder="Leave blank to keep the current passcode" />
+          <span>{pinMustChange ? "New passcode · required" : "New passcode"}</span>
+          <input
+            value={pin}
+            onChange={(event) => setPin(event.target.value)}
+            type="password"
+            autoComplete="new-password"
+            placeholder={pinMustChange ? "At least 6 characters" : "Leave blank to keep the current passcode"}
+          />
         </label>
         <label className="field">
           <span>Docket key SHA-256</span>
@@ -203,13 +252,13 @@ export default function SettingsPage() {
               setSaved("Sample clients cleared.");
             }}
           >
-            Clear sample data
+            Clear all sample data
           </button>
           <button
             className="btn btn-gold"
             onClick={async () => {
               await api("/api/practitioner", { method: "POST", body: JSON.stringify({ action: "restoreSampleData" }) });
-              setSaved("Sample data restored. Passcode reset to 2468.");
+              setSaved("Sample data restored. Your passcode and contact settings were kept.");
             }}
           >
             Restore sample data

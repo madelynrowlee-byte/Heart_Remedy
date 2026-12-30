@@ -11,8 +11,8 @@ const empty = {
   name: "",
   description: "",
   kind: "individual" as Service["kind"],
-  durationMinutes: 60,
-  priceCents: 85,
+  durationMinutes: 30,
+  priceCents: 40,
   sessionCount: 1,
   compareAtCents: "" as string | number,
   allowPhone: true,
@@ -59,7 +59,7 @@ export default function ServicesPage() {
   return (
     <PractitionerShell>
       <h1 className="serif mb-2 text-4xl">Pieces & service options</h1>
-      <p className="mb-5 muted">Update prices, packages, and descriptions. Client booking uses this list immediately.</p>
+      <p className="mb-5 muted">Update prices and packages here. Package prices are tentative and can be changed anytime. Client booking uses this list immediately.</p>
 
       <div className="mb-5 grid gap-3">
         {services.map((service, index) => (
@@ -67,7 +67,7 @@ export default function ServicesPage() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <div className="serif text-2xl">{service.name}</div>
-                <p className="text-sm muted">{service.description}</p>
+                {service.description ? <p className="text-sm muted">{service.description}</p> : null}
                 <div className="mt-2 text-sm">
                   {formatMoney(service.priceCents)} · {service.durationMinutes} min · {service.kind}
                   {service.enabled ? "" : " · hidden"}

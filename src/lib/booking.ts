@@ -1,5 +1,5 @@
 import { assertSlotAvailable } from "./availability";
-import { bumpSync, getDb, newId, nowIso } from "./db";
+import { bumpSync, newId, nowIso, withTransaction } from "./db";
 import {
   createNotification,
   findClientByContact,
@@ -26,8 +26,8 @@ export type BookInput = {
   practitionerOverride?: boolean;
 };
 
-export function createBooking(input: BookInput) {
-  const service = getService(input.serviceId);
+export async function createBooking(input: BookInput) {
+  const service = await getService(input.serviceId);
   if (!service || (!service.enabled && !input.practitionerOverride)) {
     throw new Error("That service is not available.");
   }
@@ -38,36 +38,36 @@ export function createBooking(input: BookInput) {
     throw new Error("This service is not offered in person.");
   }
 
-  const slot = assertSlotAvailable(
+  const slot = await assertSlotAvailable(
     input.date,
     input.time,
     service.durationMinutes,
     Boolean(input.practitionerOverride),
   );
 
-  const db = getDb();
-  const settings = getSettings();
-  const result = db.transaction(() => {
-    let client = input.clientId ? getClient(input.clientId) : findClientByContact(input.email, input.phone);
+  const settings = await getSettings();
+  const result = await withTransaction(async (db) => {
+    let client = input.clientId ? await getClient(input.clientId) : await findClientByContact(input.email, input.phone);
     let createdClient = false;
     if (!client) {
       if (!input.name.trim() || (!input.email.trim() && !input.phone.trim())) {
         throw new Error("Please share your name and a phone number or email.");
       }
       const id = newId();
-      db.prepare(
+      await db.run(
         `INSERT INTO clients (id, name, email, phone, access_code, start_date, notes, is_sample, created_at)
          VALUES (?, ?, ?, ?, ?, ?, '', 0, ?)`,
-      ).run(
-        id,
-        input.name.trim(),
-        input.email.trim(),
-        input.phone.trim(),
-        generateAccessCode(),
-        localDate(settings.timezone),
-        nowIso(),
+        [
+          id,
+          input.name.trim(),
+          input.email.trim(),
+          input.phone.trim(),
+          generateAccessCode(),
+          localDate(settings.timezone),
+          nowIso(),
+        ],
       );
-      client = getClient(id);
+      client = await getClient(id);
       createdClient = true;
     }
     if (!client) throw new Error("Could not save the client.");
@@ -78,54 +78,57 @@ export function createBooking(input: BookInput) {
 
     if (service.kind === "package") {
       packagePurchaseId = newId();
-      db.prepare(
+      await db.run(
         `INSERT INTO package_purchases (id, client_id, service_id, sessions_total, sessions_used, price_cents, created_at)
          VALUES (?, ?, ?, ?, 1, ?, ?)`,
-      ).run(packagePurchaseId, client.id, service.id, service.sessionCount, service.priceCents, nowIso());
+        [packagePurchaseId, client.id, service.id, service.sessionCount, service.priceCents, nowIso()],
+      );
       chargeCents = service.priceCents;
       chargeDescription = `${service.name} · first session scheduled`;
     } else if (input.usePackageCredit) {
-      const credit = listPackages(client.id).find((pack) => pack.sessionsUsed < pack.sessionsTotal);
+      const credit = (await listPackages(client.id)).find((pack) => pack.sessionsUsed < pack.sessionsTotal);
       if (!credit) throw new Error("No package sessions remaining.");
       packagePurchaseId = credit.id;
-      db.prepare("UPDATE package_purchases SET sessions_used = sessions_used + 1 WHERE id = ?").run(credit.id);
+      await db.run("UPDATE package_purchases SET sessions_used = sessions_used + 1 WHERE id = ?", [credit.id]);
       chargeDescription = `${service.name} · package session`;
     } else {
       chargeCents = service.priceCents;
     }
 
     const bookingId = newId();
-    db.prepare(
+    await db.run(
       `INSERT INTO bookings (
         id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
         format, status, reminder_offsets, is_sample, created_at, updated_at, notes
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?, ?, '')`,
-    ).run(
-      bookingId,
-      client.id,
-      service.id,
-      packagePurchaseId,
-      slot.startsAt,
-      slot.endsAt,
-      slot.date,
-      slot.time,
-      input.format,
-      nowIso(),
-      nowIso(),
+      [
+        bookingId,
+        client.id,
+        service.id,
+        packagePurchaseId,
+        slot.startsAt,
+        slot.endsAt,
+        slot.date,
+        slot.time,
+        input.format,
+        nowIso(),
+        nowIso(),
+      ],
     );
 
     if (chargeCents > 0) {
-      db.prepare(
+      await db.run(
         `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
          VALUES (?, ?, 'charge', ?, ?, '', ?, ?, ?)`,
-      ).run(newId(), client.id, chargeCents, chargeDescription, bookingId, packagePurchaseId, nowIso());
+        [newId(), client.id, chargeCents, chargeDescription, bookingId, packagePurchaseId, nowIso()],
+      );
     }
 
     return { client, bookingId, createdClient };
-  })();
+  });
 
-  bumpSync();
-  createNotification({
+  await bumpSync();
+  await createNotification({
     kind: "booking",
     title: `${result.client.name} booked a session`,
     body: `${service.name} on ${input.date} at ${input.time} · ${input.format === "phone" ? "Over the Phone" : "In Person"}`,

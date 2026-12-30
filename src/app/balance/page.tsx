@@ -58,6 +58,12 @@ export default function BalancePage() {
         </p>
       </section>
 
+      {(data?.settings.paymentOptions ?? []).length === 0 ? (
+        <section className="card mb-5 p-5">
+          <p className="muted">Madelyn will add payment options here. You can still message her from the Messages page.</p>
+        </section>
+      ) : null}
+
       <section className="mb-5 grid gap-3 md:grid-cols-2">
         {(data?.settings.paymentOptions ?? []).map((option) => (
           <article key={option.id} className="card p-5">

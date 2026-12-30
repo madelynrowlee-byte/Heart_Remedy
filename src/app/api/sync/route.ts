@@ -4,5 +4,5 @@ import { json } from "@/lib/http";
 export const runtime = "nodejs";
 
 export async function GET() {
-  return json({ revision: getSyncRevision(), now: new Date().toISOString() });
+  return json({ revision: await getSyncRevision(), now: new Date().toISOString() });
 }

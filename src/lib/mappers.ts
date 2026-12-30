@@ -34,6 +34,8 @@ export function mapSettings(row: Row): Settings {
     sampleData: Boolean(row.sample_data),
     cutoffHour: Number(row.cutoff_hour),
     cutoffMinute: Number(row.cutoff_minute),
+    pinMustChange: Boolean(Number(row.pin_must_change ?? 1)),
+    profilePublished: Boolean(Number(row.profile_published ?? 0)),
   };
 }
 

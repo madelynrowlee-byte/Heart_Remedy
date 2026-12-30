@@ -11,13 +11,17 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+Without `DATABASE_URL`, local development uses SQLite in `data/heart-remedy.db`.
+
+## Durable storage
+
+On Vercel, set `DATABASE_URL` or `POSTGRES_URL` to a hosted Postgres database such as Neon. Heart Remedy creates its tables, seeds the practice, and stores uploaded seal and profile photos in that database.
+
+If those variables are missing, the live site keeps running on temporary storage so it stays available, but bookings and settings can reset after a redeploy or cold start.
+
 ## Sign in
 
-- Practitioner passcode: `2468` (change this in Settings)
-- Demo clients:
-  - Elena Vasquez · `elena@example.com` · `1842`
-  - Jordan Hale · `jordan@example.com` · `3901`
-  - Priya Shah · `priya@example.com` · `5520`
+The practitioner view asks for a passcode and requires a new passcode on first use. Client sign-in uses the email or phone on the client record plus the access code from booking. Demo codes are not shown on the public site.
 
 ## What is included
 
@@ -27,4 +31,5 @@ Open [http://localhost:3000](http://localhost:3000).
 - Individual sessions, package deals, phone and in-person booking
 - Session receipts with trapped emotions and synced notes
 - Balances, payment options, in-app messages, vCard download, and calendar invites with reminders
-- Persistent SQLite storage in `data/heart-remedy.db`
+- Docket appointments API at `/api/docket/appointments`
+- Hosted Postgres persistence, with SQLite kept as a local fallback

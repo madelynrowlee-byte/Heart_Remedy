@@ -58,12 +58,12 @@ export function normalizeDocketDigest(value: unknown) {
   return digest;
 }
 
-function registeredDigest() {
+async function registeredDigest() {
   try {
-    const fromSettings = getSettings().docketKeySha256.trim().toLowerCase();
+    const fromSettings = (await getSettings()).docketKeySha256.trim().toLowerCase();
     if (/^[0-9a-f]{64}$/.test(fromSettings)) return fromSettings;
   } catch {
-    // Settings live in SQLite. Fall through to the env digest if the database is unavailable.
+    // Fall through to the env digest if settings cannot be read.
   }
   const fromEnv = String(process.env.DOCKET_KEY_SHA256 ?? "")
     .trim()
@@ -100,13 +100,13 @@ function digestMatches(token: string, digest: string) {
   return timingSafeEqual(incoming, expected);
 }
 
-export function guardDocket(request: NextRequest) {
+export async function guardDocket(request: NextRequest) {
   if (rateLimited(request)) {
     return error("Too many Docket requests. Try again in a minute.", 429);
   }
   const token = bearerToken(request);
   if (!token) return error("Invalid Docket key.", 401);
-  const digest = registeredDigest();
+  const digest = await registeredDigest();
   if (!digest || !digestMatches(token, digest)) {
     return error("Invalid Docket key.", 401);
   }
@@ -177,73 +177,68 @@ function appointmentFromRow(row: BookingRow): DocketAppointment {
   };
 }
 
-function listRows() {
-  return getDb()
-    .prepare(
-      `SELECT
+const ROW_SELECT = `SELECT
         b.id, b.client_id, b.starts_at, b.ends_at, b.local_date, b.local_time, b.format, b.status,
         b.notes, b.updated_at, b.created_at,
         c.name AS client_name, c.phone AS client_phone,
         s.notes AS session_notes, s.updated_at AS session_updated_at
       FROM bookings b
       JOIN clients c ON c.id = b.client_id
-      LEFT JOIN session_records s ON s.booking_id = b.id
-      ORDER BY b.starts_at ASC`,
-    )
-    .all() as BookingRow[];
+      LEFT JOIN session_records s ON s.booking_id = b.id`;
+
+async function listRows() {
+  const db = await getDb();
+  return db.all<BookingRow>(`${ROW_SELECT} ORDER BY b.starts_at ASC`);
 }
 
-function getRow(id: string) {
-  return (
-    (getDb()
-      .prepare(
-        `SELECT
-          b.id, b.client_id, b.starts_at, b.ends_at, b.local_date, b.local_time, b.format, b.status,
-          b.notes, b.updated_at, b.created_at,
-          c.name AS client_name, c.phone AS client_phone,
-          s.notes AS session_notes, s.updated_at AS session_updated_at
-        FROM bookings b
-        JOIN clients c ON c.id = b.client_id
-        LEFT JOIN session_records s ON s.booking_id = b.id
-        WHERE b.id = ?`,
-      )
-      .get(id) as BookingRow | undefined) ?? null
+async function getRow(id: string) {
+  const db = await getDb();
+  return (await db.get<BookingRow>(`${ROW_SELECT} WHERE b.id = ?`, [id])) ?? null;
+}
+
+async function overlaps(start: Date, end: Date, ignoreId?: string) {
+  const db = await getDb();
+  const rows = await db.all<{ id: string; starts_at: string; ends_at: string }>(
+    "SELECT id, starts_at, ends_at FROM bookings WHERE status = 'scheduled'",
   );
-}
-
-function overlaps(start: Date, end: Date, ignoreId?: string) {
-  const rows = getDb()
-    .prepare("SELECT id, starts_at, ends_at FROM bookings WHERE status = 'scheduled'")
-    .all() as { id: string; starts_at: string; ends_at: string }[];
   return rows.some((row) => {
     if (ignoreId && row.id === ignoreId) return false;
     return start.getTime() < new Date(row.ends_at).getTime() && end.getTime() > new Date(row.starts_at).getTime();
   });
 }
 
-function defaultServiceId() {
-  const services = listServices(true);
-  const individual = services.find((service) => service.kind === "individual") ?? services[0];
-  if (!individual) throw new Error("No session type is available for Docket appointments.");
-  return individual.id;
+async function defaultServiceId() {
+  const service = await defaultService();
+  return service.id;
 }
 
-function ensureClient(name: string, phone: string) {
-  const existing = findClientByContact("", phone);
+async function defaultService() {
+  const services = await listServices(true);
+  const individual =
+    services.find((service) => service.enabled && service.kind === "individual" && service.durationMinutes === 30) ??
+    services.find((service) => service.enabled && service.kind === "individual") ??
+    services.find((service) => service.kind === "individual") ??
+    services[0];
+  if (!individual) throw new Error("No session type is available for Docket appointments.");
+  return individual;
+}
+
+async function ensureClient(name: string, phone: string) {
+  const existing = await findClientByContact("", phone);
+  const db = await getDb();
   if (existing) {
     if (name && existing.name !== name) {
-      getDb().prepare("UPDATE clients SET name = ? WHERE id = ?").run(name, existing.id);
+      await db.run("UPDATE clients SET name = ? WHERE id = ?", [name, existing.id]);
     }
-    return getClient(existing.id)!;
+    return (await getClient(existing.id))!;
   }
   const id = newId();
-  getDb()
-    .prepare(
-      `INSERT INTO clients (id, name, email, phone, access_code, start_date, notes, is_sample, created_at)
-       VALUES (?, ?, '', ?, ?, ?, '', 0, ?)`,
-    )
-    .run(id, name, phone, generateAccessCode(), localDate(TIMEZONE), nowIso());
-  return getClient(id)!;
+  await db.run(
+    `INSERT INTO clients (id, name, email, phone, access_code, start_date, notes, is_sample, created_at)
+     VALUES (?, ?, '', ?, ?, ?, '', 0, ?)`,
+    [id, name, phone, generateAccessCode(), localDate(TIMEZONE), nowIso()],
+  );
+  return (await getClient(id))!;
 }
 
 function localParts(instant: Date) {
@@ -251,7 +246,11 @@ function localParts(instant: Date) {
   return { date: parts.date, time: parts.time };
 }
 
-export function listDocketAppointments(params: { from?: string | null; to?: string | null; updatedSince?: string | null }) {
+export async function listDocketAppointments(params: {
+  from?: string | null;
+  to?: string | null;
+  updatedSince?: string | null;
+}) {
   const from = params.from?.trim() || "";
   const to = params.to?.trim() || "";
   const updatedSince = params.updatedSince?.trim() || "";
@@ -273,7 +272,7 @@ export function listDocketAppointments(params: { from?: string | null; to?: stri
 
   const appointments: DocketAppointment[] = [];
   const cancelled: { id: string; updatedAt: string }[] = [];
-  for (const row of listRows()) {
+  for (const row of await listRows()) {
     if (row.local_date < fromDate || row.local_date > toDate) continue;
     const appointment = appointmentFromRow(row);
     if (updatedSince && Date.parse(appointment.updatedAt) <= Date.parse(updatedSince)) continue;
@@ -286,41 +285,53 @@ export function listDocketAppointments(params: { from?: string | null; to?: stri
   return { timezone: TIMEZONE, appointments, cancelled };
 }
 
-export function createDocketAppointment(body: Record<string, unknown>) {
+export async function createDocketAppointment(body: Record<string, unknown>) {
   const clientName = String(body.clientName ?? "").trim();
   const clientPhone = String(body.clientPhone ?? "").trim();
   const format = normalizeFormat(body.format);
   if (!clientName || !clientPhone) throw new Error("clientName and clientPhone are required.");
   if (!format) throw new Error("format must be phone or in_person.");
   const start = parseAppointmentStart(body.start);
-  const durationMinutes = parseDuration(body.durationMinutes ?? 60);
+  const durationMinutes = parseDuration(body.durationMinutes ?? (await defaultService()).durationMinutes);
   const notes = String(body.notes ?? "").trim();
   if (notes.length > MAX_NOTES) throw new Error("notes is too long.");
   const end = new Date(start.getTime() + durationMinutes * 60_000);
-  if (overlaps(start, end)) {
+  if (await overlaps(start, end)) {
     const conflict = new Error("That time overlaps an existing appointment.");
     (conflict as Error & { status: number }).status = 409;
     throw conflict;
   }
 
-  const client = ensureClient(clientName, clientPhone);
+  const client = await ensureClient(clientName, clientPhone);
   const local = localParts(start);
   const id = newId();
   const stamp = nowIso();
-  getDb()
-    .prepare(
-      `INSERT INTO bookings (
-        id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
-        format, status, reminder_offsets, is_sample, created_at, updated_at, notes
-      ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?, ?, ?)`,
-    )
-    .run(id, client.id, defaultServiceId(), start.toISOString(), end.toISOString(), local.date, local.time, format, stamp, stamp, notes);
-  bumpSync();
-  return appointmentFromRow(getRow(id)!);
+  const db = await getDb();
+  await db.run(
+    `INSERT INTO bookings (
+      id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
+      format, status, reminder_offsets, is_sample, created_at, updated_at, notes
+    ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?, ?, ?)`,
+    [
+      id,
+      client.id,
+      await defaultServiceId(),
+      start.toISOString(),
+      end.toISOString(),
+      local.date,
+      local.time,
+      format,
+      stamp,
+      stamp,
+      notes,
+    ],
+  );
+  await bumpSync();
+  return appointmentFromRow((await getRow(id))!);
 }
 
-export function updateDocketAppointment(id: string, body: Record<string, unknown>) {
-  const row = getRow(id);
+export async function updateDocketAppointment(id: string, body: Record<string, unknown>) {
+  const row = await getRow(id);
   if (!row || row.status === "cancelled") {
     const missing = new Error("Appointment not found.");
     (missing as Error & { status: number }).status = 404;
@@ -334,13 +345,16 @@ export function updateDocketAppointment(id: string, body: Record<string, unknown
   if (!format) throw new Error("format must be phone or in_person.");
 
   const start = body.start == null ? new Date(row.starts_at) : parseAppointmentStart(body.start);
-  const currentDuration = Math.max(1, Math.round((new Date(row.ends_at).getTime() - new Date(row.starts_at).getTime()) / 60000));
+  const currentDuration = Math.max(
+    1,
+    Math.round((new Date(row.ends_at).getTime() - new Date(row.starts_at).getTime()) / 60000),
+  );
   const durationMinutes = body.durationMinutes == null ? currentDuration : parseDuration(body.durationMinutes);
   const notes = body.notes == null ? row.notes : String(body.notes).trim();
   if (notes.length > MAX_NOTES) throw new Error("notes is too long.");
   const end = new Date(start.getTime() + durationMinutes * 60_000);
 
-  if (row.status === "scheduled" && overlaps(start, end, id)) {
+  if (row.status === "scheduled" && (await overlaps(start, end, id))) {
     const conflict = new Error("That time overlaps an existing appointment.");
     (conflict as Error & { status: number }).status = 409;
     throw conflict;
@@ -348,34 +362,36 @@ export function updateDocketAppointment(id: string, body: Record<string, unknown
 
   const stamp = nowIso();
   const local = localParts(start);
-  const db = getDb();
-  db.prepare("UPDATE clients SET name = ?, phone = ? WHERE id = ?").run(clientName, clientPhone, row.client_id);
-  db.prepare(
+  const db = await getDb();
+  await db.run("UPDATE clients SET name = ?, phone = ? WHERE id = ?", [clientName, clientPhone, row.client_id]);
+  await db.run(
     `UPDATE bookings SET starts_at = ?, ends_at = ?, local_date = ?, local_time = ?, format = ?, notes = ?, updated_at = ?
      WHERE id = ?`,
-  ).run(start.toISOString(), end.toISOString(), local.date, local.time, format, notes, stamp, id);
-  db.prepare("UPDATE session_records SET notes = ?, format = ?, updated_at = ? WHERE booking_id = ?").run(
+    [start.toISOString(), end.toISOString(), local.date, local.time, format, notes, stamp, id],
+  );
+  await db.run("UPDATE session_records SET notes = ?, format = ?, updated_at = ? WHERE booking_id = ?", [
     notes,
     format,
     stamp,
     id,
-  );
-  bumpSync();
-  return appointmentFromRow(getRow(id)!);
+  ]);
+  await bumpSync();
+  return appointmentFromRow((await getRow(id))!);
 }
 
-export function cancelDocketAppointment(id: string) {
-  const row = getRow(id);
+export async function cancelDocketAppointment(id: string) {
+  const row = await getRow(id);
   if (!row) {
     const missing = new Error("Appointment not found.");
     (missing as Error & { status: number }).status = 404;
     throw missing;
   }
   if (row.status !== "cancelled") {
-    getDb().prepare("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?").run(nowIso(), id);
-    bumpSync();
+    const db = await getDb();
+    await db.run("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?", [nowIso(), id]);
+    await bumpSync();
   }
-  const updated = getRow(id)!;
+  const updated = (await getRow(id))!;
   return { id, cancelled: true, updatedAt: appointmentFromRow(updated).updatedAt };
 }
 

@@ -26,7 +26,7 @@ export function buildIcs(options: {
     booking.format === "in_person"
       ? "In-person details can be confirmed by texting Madelyn."
       : "Madelyn will call or text you at the scheduled time.",
-    `Questions: text ${settings.phone}`,
+    settings.phone ? `Questions: text ${settings.phone}` : "Questions: contact Madelyn through Heart Remedy.",
   ].join("\\n");
 
   const alarms = booking.reminderOffsets
@@ -79,7 +79,9 @@ export function googleCalendarUrl(booking: Booking, settings: Settings, serviceN
     action: "TEMPLATE",
     text: `Heart Remedy · ${serviceName}`,
     dates: `${start}/${end}`,
-    details: `Emotion Code session with ${settings.practitionerName}. Text ${settings.phone} with questions.`,
+    details: settings.phone
+      ? `Emotion Code session with ${settings.practitionerName}. Text ${settings.phone} with questions.`
+      : `Emotion Code session with ${settings.practitionerName}.`,
     location: booking.format === "phone" ? "Phone session" : settings.serviceArea,
   });
   return `https://calendar.google.com/calendar/render?${params.toString()}`;
@@ -92,7 +94,9 @@ export function outlookCalendarUrl(booking: Booking, settings: Settings, service
     subject: `Heart Remedy · ${serviceName}`,
     startdt: new Date(booking.startsAt).toISOString(),
     enddt: new Date(booking.endsAt).toISOString(),
-    body: `Emotion Code session with ${settings.practitionerName}. Text ${settings.phone} with questions.`,
+    body: settings.phone
+      ? `Emotion Code session with ${settings.practitionerName}. Text ${settings.phone} with questions.`
+      : `Emotion Code session with ${settings.practitionerName}.`,
     location: booking.format === "phone" ? "Phone session" : settings.serviceArea,
   });
   return `https://outlook.live.com/calendar/0/deeplink/compose?${params.toString()}`;

@@ -96,11 +96,11 @@ export default function BookPage() {
             <strong>{result.accessCode}</strong>
           </p>
           <CalendarActions bookingId={result.bookingId} />
-          {format === "in_person" ? (
+          {format === "in_person" && home?.profile.phone ? (
             <a
               className="btn btn-primary mt-4"
               href={smsHref(
-                home?.profile.phone ?? "",
+                home.profile.phone,
                 `Hi Madelyn, I just booked an in-person Emotion Code session for ${formatDisplayDate(date)} at ${time}. I would like to work out the details with you.`,
               )}
             >
@@ -120,7 +120,7 @@ export default function BookPage() {
       </section>
 
       <form className="grid min-w-0 gap-4" onSubmit={onSubmit}>
-        <div className="grid min-w-0 gap-3 md:grid-cols-3">
+        <div className="grid min-w-0 gap-3 md:grid-cols-2">
           {(home?.services ?? []).map((item) => (
             <button
               type="button"
@@ -129,9 +129,8 @@ export default function BookPage() {
               className={`card min-w-0 p-4 text-left ${serviceId === item.id ? "ring-2 ring-[var(--rose)]" : ""}`}
             >
               <div className="serif text-2xl">{item.name}</div>
-              <div className="mt-1 text-sm muted">{item.description}</div>
               <div className="mt-3 serif text-2xl">{formatMoney(item.priceCents)}</div>
-              {item.compareAtCents ? (
+              {item.compareAtCents && item.compareAtCents > item.priceCents ? (
                 <div className="text-sm text-[var(--sage-deep)]">Save {formatMoney(item.compareAtCents - item.priceCents)}</div>
               ) : null}
             </button>
@@ -157,17 +156,19 @@ export default function BookPage() {
               Based on distance, in-person sessions may not be possible or may include an additional travel charge.
               Text Madelyn to work out the details — if you are nearby, it will work. You can still reserve this time
               now, even if you have not heard back yet.
-              <div className="mt-3">
-                <a
-                  className="btn btn-gold text-sm"
-                  href={smsHref(
-                    home?.profile.phone ?? "",
-                    "Hi Madelyn, I would like to book an in-person Emotion Code session and work out the details with you.",
-                  )}
-                >
-                  Text Madelyn
-                </a>
-              </div>
+              {home?.profile.phone ? (
+                <div className="mt-3">
+                  <a
+                    className="btn btn-gold text-sm"
+                    href={smsHref(
+                      home.profile.phone,
+                      "Hi Madelyn, I would like to book an in-person Emotion Code session and work out the details with you.",
+                    )}
+                  >
+                    Text Madelyn
+                  </a>
+                </div>
+              ) : null}
             </div>
           ) : null}
         </div>

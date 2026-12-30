@@ -14,27 +14,27 @@ export async function GET(request: NextRequest) {
 
   if (view === "home") {
     return json({
-      profile: publicProfile(),
-      services: listServices(),
-      cutoff: cutoffStatus(),
+      profile: await publicProfile(),
+      services: await listServices(),
+      cutoff: await cutoffStatus(),
     });
   }
 
   if (view === "availability") {
     const serviceId = searchParams.get("serviceId") ?? "";
-    const service = getService(serviceId) ?? listServices()[0];
+    const service = (await getService(serviceId)) ?? (await listServices())[0];
     if (!service) return error("No services are available yet.");
     const date = searchParams.get("date");
     if (date) {
       return json({
         date,
-        slots: listSlotsForDate(date, service.durationMinutes),
-        cutoff: cutoffStatus(),
+        slots: await listSlotsForDate(date, service.durationMinutes),
+        cutoff: await cutoffStatus(),
       });
     }
     return json({
-      dates: listOpenDates(service.durationMinutes),
-      cutoff: cutoffStatus(),
+      dates: await listOpenDates(service.durationMinutes),
+      cutoff: await cutoffStatus(),
       durationMinutes: service.durationMinutes,
     });
   }
@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
       usePackageCredit?: boolean;
     }>(request);
     const signedInId = await getClientId();
-    const result = createBooking({
+    const result = await createBooking({
       ...body,
       clientId: signedInId ?? undefined,
     });

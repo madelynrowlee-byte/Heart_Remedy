@@ -6,8 +6,6 @@ import { AddToHomeScreen } from "@/components/AddToHomeScreen";
 import { ClientShell } from "@/components/ClientShell";
 import { SealBadge } from "@/components/SealBadge";
 import { api } from "@/components/api";
-import { formatMoney } from "@/lib/money";
-import { Service } from "@/lib/types";
 
 type HomeData = {
   profile: {
@@ -19,8 +17,6 @@ type HomeData = {
     phone: string;
     serviceArea: string;
   };
-  services: Service[];
-  cutoff: { message: string; active: boolean };
 };
 
 const NOTE_FROM_MADELYN =
@@ -56,32 +52,6 @@ export default function HomePage() {
         <SealBadge src={data?.profile.sealPath} size={168} />
         <div className="serif text-2xl">{data?.profile.practitionerName ?? "Madelyn Rowley"}</div>
         <p className="text-sm muted">Official Emotion Code Practitioner</p>
-      </section>
-
-      <section className="mb-6 grid gap-4 md:grid-cols-3">
-        {(data?.services ?? []).map((service) => (
-          <article key={service.id} className="card p-5">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="serif text-2xl">{service.name}</h3>
-              {service.kind === "package" ? <span className="chip chip-gold">Package</span> : <span className="chip">Session</span>}
-            </div>
-            <p className="mb-4 text-sm leading-6 muted">{service.description}</p>
-            <div className="mb-4 flex items-end gap-2">
-              <span className="serif text-3xl">{formatMoney(service.priceCents)}</span>
-              {service.compareAtCents ? (
-                <span className="text-sm muted line-through">{formatMoney(service.compareAtCents)}</span>
-              ) : null}
-            </div>
-            {service.compareAtCents ? (
-              <p className="mb-4 text-sm text-[var(--sage-deep)]">
-                Save {formatMoney(service.compareAtCents - service.priceCents)}
-              </p>
-            ) : null}
-            <Link href="/book" className="btn btn-secondary w-full">
-              Choose this
-            </Link>
-          </article>
-        ))}
       </section>
 
       <section className="card mb-6 flex flex-wrap items-center justify-between gap-4 p-5">
