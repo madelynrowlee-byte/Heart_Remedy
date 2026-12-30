@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { ClientShell } from "@/components/ClientShell";
 import { CalendarActions } from "@/components/CalendarActions";
 import { api } from "@/components/api";
@@ -116,7 +117,8 @@ export default function BookPage() {
     <ClientShell>
       <section className="mb-5">
         <h1 className="serif text-4xl">Book with Madelyn</h1>
-        <p className="muted">{home?.cutoff.message}</p>
+        <p className="muted">{"Tomorrow's booking becomes unavailable to clients at 9:00 PM Mountain Time."}</p>
+        {home?.cutoff.active ? <p className="muted">Tomorrow is now closed for new bookings.</p> : null}
       </section>
 
       <form className="grid min-w-0 gap-4" onSubmit={onSubmit}>
@@ -129,9 +131,12 @@ export default function BookPage() {
               className={`card min-w-0 p-4 text-left ${serviceId === item.id ? "ring-2 ring-[var(--rose)]" : ""}`}
             >
               <div className="serif text-2xl">{item.name}</div>
-              <div className="mt-3 serif text-2xl">{formatMoney(item.priceCents)}</div>
+              <div className="book-amount mt-3 text-[1.65rem] text-[var(--ink)]">{formatMoney(item.priceCents)}</div>
               {item.compareAtCents && item.compareAtCents > item.priceCents ? (
-                <div className="text-sm text-[var(--sage-deep)]">Save {formatMoney(item.compareAtCents - item.priceCents)}</div>
+                <div className="mt-1 flex flex-wrap items-baseline gap-2">
+                  <span className="book-amount text-base text-[var(--ink)] line-through">{formatMoney(item.compareAtCents)}</span>
+                  <span className="book-amount text-base text-[var(--sage-deep)]">Save {formatMoney(item.compareAtCents - item.priceCents)}</span>
+                </div>
               ) : null}
               {item.description ? <p className="mt-2 text-sm leading-6 muted">{item.description}</p> : null}
             </button>
@@ -183,12 +188,12 @@ export default function BookPage() {
                 key={item.date}
                 disabled={item.slotCount === 0}
                 onClick={() => setDate(item.date)}
-                className={`min-w-24 rounded-2xl border px-3 py-3 text-sm ${
+                className={`min-w-[7.6rem] rounded-2xl border px-3 py-3 ${
                   date === item.date ? "border-[var(--rose)] bg-[var(--blush)]" : "border-[var(--line)] bg-white/70"
                 } ${item.slotCount === 0 ? "opacity-45" : ""}`}
               >
-                <div>{formatShortDate(item.date)}</div>
-                <div className="text-xs muted">
+                <div className="book-amount whitespace-nowrap text-base">{formatShortDate(item.date)}</div>
+                <div className="book-amount mt-1 whitespace-nowrap text-sm text-[var(--ink)]">
                   {item.lockedByCutoff ? "Closed after 9 PM" : item.slotCount ? `${item.slotCount} times` : "Unavailable"}
                 </div>
               </button>
@@ -200,7 +205,7 @@ export default function BookPage() {
                 type="button"
                 key={slot.time}
                 onClick={() => setTime(slot.time)}
-                className={`btn text-sm ${time === slot.time ? "btn-primary" : "btn-secondary"}`}
+                className={`btn book-amount text-base ${time === slot.time ? "btn-primary" : "btn-secondary"}`}
               >
                 {slot.label}
               </button>
@@ -239,6 +244,15 @@ export default function BookPage() {
           </button>
         </div>
       </form>
+
+      <section className="card mt-5 p-5">
+        <p className="text-sm leading-6 muted">
+          {"If you have any additional questions about meeting or need to request a time slot that's unavailable, feel free to contact Madelyn."}
+        </p>
+        <Link href="/contact" className="btn btn-secondary mt-3 text-sm">
+          Contact Madelyn
+        </Link>
+      </section>
     </ClientShell>
   );
 }
