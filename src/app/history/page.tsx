@@ -8,13 +8,15 @@ import { api } from "@/components/api";
 import { useLive } from "@/components/useLive";
 import { smsHref } from "@/lib/phone";
 import { formatDisplayDate, formatDisplayTime } from "@/lib/time";
-import { Booking, SessionRecord } from "@/lib/types";
+import { packageRemainingLines } from "@/lib/packages";
+import { Booking, PackagePurchase, SessionRecord } from "@/lib/types";
 
 type ClientData = {
   client: { name: string };
   profile: { phone: string };
   bookings: Booking[];
   sessions: SessionRecord[];
+  packages: PackagePurchase[];
 };
 
 const reminderChoices = [
@@ -70,6 +72,13 @@ export default function HistoryPage() {
       {data ? <ReminderWatcher bookings={data.bookings} /> : null}
       <h1 className="serif mb-2 text-4xl">Your sessions</h1>
       <p className="mb-5 muted">Your upcoming and past sessions with Madelyn.</p>
+      {packageRemainingLines(data?.packages ?? []).length ? (
+        <div className="card mb-5 p-4 text-sm leading-6">
+          {packageRemainingLines(data?.packages ?? []).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      ) : null}
 
       <section className="mb-6 grid gap-3">
         <h2 className="serif text-2xl">Upcoming</h2>
@@ -81,6 +90,7 @@ export default function HistoryPage() {
                 <div className="muted">
                   {formatDisplayTime(booking.localTime)} · {booking.format === "phone" ? "Over the Phone" : "In Person"}
                 </div>
+                {booking.packageLabel ? <div className="mt-1 text-sm">{booking.packageLabel}</div> : null}
               </div>
               <span className="chip chip-sage">Scheduled</span>
             </div>
@@ -156,6 +166,7 @@ export default function HistoryPage() {
                   {session.format === "phone" ? "Over the Phone" : "In Person"} · {session.trappedEmotions.length} trapped emotion
                   {session.trappedEmotions.length === 1 ? "" : "s"} released
                 </div>
+                {session.packageLabel ? <div className="mt-1 text-sm">{session.packageLabel}</div> : null}
               </div>
               <span className="chip">{openId === session.id ? "Hide" : "Details"}</span>
             </button>

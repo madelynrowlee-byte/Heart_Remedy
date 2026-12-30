@@ -1,5 +1,6 @@
 import { assertSlotAvailable } from "./availability";
-import { bumpSync, newId, nowIso, withTransaction } from "./db";
+import { bumpSync, getDb, newId, nowIso, withTransaction } from "./db";
+import { nextOpenPackage, packageCoversService } from "./packages";
 import {
   createNotification,
   findClientByContact,
@@ -22,7 +23,7 @@ export type BookInput = {
   email: string;
   phone: string;
   clientId?: string;
-  usePackageCredit?: boolean;
+  buyNewPackage?: boolean;
   practitionerOverride?: boolean;
 };
 
@@ -72,11 +73,35 @@ export async function createBooking(input: BookInput) {
     }
     if (!client) throw new Error("Could not save the client.");
 
+    const packages = await listPackages(client.id);
+    const credit = nextOpenPackage(packages);
     let packagePurchaseId: string | null = null;
     let chargeCents = 0;
     let chargeDescription = service.name;
+    let usedExistingPackage = false;
+    let boughtPackage = false;
 
-    if (service.kind === "package") {
+    const useExistingPackage =
+      Boolean(credit) &&
+      !input.buyNewPackage &&
+      (packageCoversService(service) || (service.kind === "package" && service.durationMinutes === 30));
+
+    if (useExistingPackage && credit) {
+      packagePurchaseId = credit.id;
+      await db.run(
+        "UPDATE package_purchases SET sessions_used = sessions_used + 1 WHERE id = ? AND sessions_used < sessions_total",
+        [credit.id],
+      );
+      const updated = await db.get<{ sessions_used: number }>(
+        "SELECT sessions_used FROM package_purchases WHERE id = ?",
+        [credit.id],
+      );
+      if (!updated || Number(updated.sessions_used) !== credit.sessionsUsed + 1) {
+        throw new Error("No package sessions remaining.");
+      }
+      usedExistingPackage = true;
+      chargeDescription = `${service.name} · package session`;
+    } else if (service.kind === "package") {
       packagePurchaseId = newId();
       await db.run(
         `INSERT INTO package_purchases (id, client_id, service_id, sessions_total, sessions_used, price_cents, created_at)
@@ -85,12 +110,7 @@ export async function createBooking(input: BookInput) {
       );
       chargeCents = service.priceCents;
       chargeDescription = `${service.name} · first session scheduled`;
-    } else if (input.usePackageCredit) {
-      const credit = (await listPackages(client.id)).find((pack) => pack.sessionsUsed < pack.sessionsTotal);
-      if (!credit) throw new Error("No package sessions remaining.");
-      packagePurchaseId = credit.id;
-      await db.run("UPDATE package_purchases SET sessions_used = sessions_used + 1 WHERE id = ?", [credit.id]);
-      chargeDescription = `${service.name} · package session`;
+      boughtPackage = true;
     } else {
       chargeCents = service.priceCents;
     }
@@ -124,7 +144,7 @@ export async function createBooking(input: BookInput) {
       );
     }
 
-    return { client, bookingId, createdClient };
+    return { client, bookingId, createdClient, usedExistingPackage, boughtPackage, chargeCents };
   });
 
   await bumpSync();
@@ -144,4 +164,13 @@ export async function createBooking(input: BookInput) {
   });
 
   return result;
+}
+
+export async function releasePackageSession(packagePurchaseId: string | null) {
+  if (!packagePurchaseId) return;
+  const db = await getDb();
+  await db.run(
+    "UPDATE package_purchases SET sessions_used = CASE WHEN sessions_used > 0 THEN sessions_used - 1 ELSE 0 END WHERE id = ?",
+    [packagePurchaseId],
+  );
 }

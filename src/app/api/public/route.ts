@@ -3,7 +3,8 @@ import { cutoffStatus, listOpenDates, listSlotsForDate } from "@/lib/availabilit
 import { createBooking } from "@/lib/booking";
 import { setClientSession, getClientId } from "@/lib/auth";
 import { error, json, readJson } from "@/lib/http";
-import { getService, listServices, publicProfile } from "@/lib/store";
+import { findClientByContact, getClient, getService, listPackages, listServices, publicProfile } from "@/lib/store";
+import { packageRemainingLines } from "@/lib/packages";
 import { SessionFormat } from "@/lib/types";
 
 export const runtime = "nodejs";
@@ -18,6 +19,19 @@ export async function GET(request: NextRequest) {
       services: await listServices(),
       cutoff: await cutoffStatus(),
     });
+  }
+
+  if (view === "packageBalance") {
+    const email = searchParams.get("email") ?? "";
+    const phone = searchParams.get("phone") ?? "";
+    const signedInId = await getClientId();
+    const client = signedInId
+      ? await getClient(signedInId)
+      : email.trim() || phone.trim()
+        ? await findClientByContact(email, phone)
+        : null;
+    const packages = client ? await listPackages(client.id) : [];
+    return json({ packageLines: packageRemainingLines(packages), packages });
   }
 
   if (view === "availability") {
@@ -52,12 +66,13 @@ export async function POST(request: NextRequest) {
       name: string;
       email: string;
       phone: string;
-      usePackageCredit?: boolean;
+      buyNewPackage?: boolean;
     }>(request);
     const signedInId = await getClientId();
     const result = await createBooking({
       ...body,
       clientId: signedInId ?? undefined,
+      buyNewPackage: Boolean(body.buyNewPackage),
     });
     await setClientSession(result.client.id);
     return json({
@@ -66,6 +81,9 @@ export async function POST(request: NextRequest) {
       accessCode: result.client.accessCode,
       clientName: result.client.name,
       createdClient: result.createdClient,
+      usedExistingPackage: result.usedExistingPackage,
+      boughtPackage: result.boughtPackage,
+      chargeCents: result.chargeCents,
     });
   } catch (err) {
     return error(err instanceof Error ? err.message : "Could not book that session.");

@@ -1,8 +1,10 @@
 import { createHash, timingSafeEqual } from "crypto";
 import { NextRequest } from "next/server";
-import { bumpSync, getDb, newId, nowIso } from "./db";
+import { bumpSync, getDb, newId, nowIso, withTransaction } from "./db";
 import { error } from "./http";
-import { findClientByContact, generateAccessCode, getClient, getSettings, listServices } from "./store";
+import { nextOpenPackage, PACKAGE_SESSION_MINUTES } from "./packages";
+import { releasePackageSession } from "./booking";
+import { findClientByContact, generateAccessCode, getClient, getSettings, listPackages, listServices } from "./store";
 import { formatZonedIso, getZonedParts, localDate, zonedLocalToUtc } from "./time";
 import { SessionFormat } from "./types";
 
@@ -32,6 +34,7 @@ export type DocketAppointment = {
 type BookingRow = {
   id: string;
   client_id: string;
+  package_purchase_id: string | null;
   starts_at: string;
   ends_at: string;
   local_date: string;
@@ -178,7 +181,7 @@ function appointmentFromRow(row: BookingRow): DocketAppointment {
 }
 
 const ROW_SELECT = `SELECT
-        b.id, b.client_id, b.starts_at, b.ends_at, b.local_date, b.local_time, b.format, b.status,
+        b.id, b.client_id, b.package_purchase_id, b.starts_at, b.ends_at, b.local_date, b.local_time, b.format, b.status,
         b.notes, b.updated_at, b.created_at,
         c.name AS client_name, c.phone AS client_phone,
         s.notes AS session_notes, s.updated_at AS session_updated_at
@@ -306,26 +309,46 @@ export async function createDocketAppointment(body: Record<string, unknown>) {
   const local = localParts(start);
   const id = newId();
   const stamp = nowIso();
-  const db = await getDb();
-  await db.run(
-    `INSERT INTO bookings (
-      id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
-      format, status, reminder_offsets, is_sample, created_at, updated_at, notes
-    ) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?, ?, ?)`,
-    [
-      id,
-      client.id,
-      await defaultServiceId(),
-      start.toISOString(),
-      end.toISOString(),
-      local.date,
-      local.time,
-      format,
-      stamp,
-      stamp,
-      notes,
-    ],
-  );
+  const serviceId = await defaultServiceId();
+  await withTransaction(async (db) => {
+    let packagePurchaseId: string | null = null;
+    if (durationMinutes === PACKAGE_SESSION_MINUTES) {
+      const credit = nextOpenPackage(await listPackages(client.id));
+      if (credit) {
+        await db.run(
+          "UPDATE package_purchases SET sessions_used = sessions_used + 1 WHERE id = ? AND sessions_used < sessions_total",
+          [credit.id],
+        );
+        const updated = await db.get<{ sessions_used: number }>(
+          "SELECT sessions_used FROM package_purchases WHERE id = ?",
+          [credit.id],
+        );
+        if (updated && Number(updated.sessions_used) === credit.sessionsUsed + 1) {
+          packagePurchaseId = credit.id;
+        }
+      }
+    }
+    await db.run(
+      `INSERT INTO bookings (
+        id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
+        format, status, reminder_offsets, is_sample, created_at, updated_at, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?, ?, ?)`,
+      [
+        id,
+        client.id,
+        serviceId,
+        packagePurchaseId,
+        start.toISOString(),
+        end.toISOString(),
+        local.date,
+        local.time,
+        format,
+        stamp,
+        stamp,
+        notes,
+      ],
+    );
+  });
   await bumpSync();
   return appointmentFromRow((await getRow(id))!);
 }
@@ -389,6 +412,7 @@ export async function cancelDocketAppointment(id: string) {
   if (row.status !== "cancelled") {
     const db = await getDb();
     await db.run("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?", [nowIso(), id]);
+    await releasePackageSession(row.package_purchase_id);
     await bumpSync();
   }
   const updated = (await getRow(id))!;

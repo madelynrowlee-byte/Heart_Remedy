@@ -66,6 +66,7 @@ export default function PractitionerDashboardPage() {
                     <div>{client?.name ?? "Client"}</div>
                     <div className="text-sm muted">
                       {booking.localDate} · {formatDisplayTime(booking.localTime)} · {booking.format === "phone" ? "Phone" : "In person"}
+                      {booking.packageLabel ? ` · ${booking.packageLabel}` : ""}
                     </div>
                   </div>
                   <span className="chip">Open</span>

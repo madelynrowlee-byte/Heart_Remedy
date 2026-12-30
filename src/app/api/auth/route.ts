@@ -11,7 +11,8 @@ import {
   verifyPin,
 } from "@/lib/auth";
 import { error, json, readJson } from "@/lib/http";
-import { findClientForLogin, getClient, publicProfile } from "@/lib/store";
+import { findClientForLogin, getClient, listPackages, publicProfile } from "@/lib/store";
+import { packageRemainingLines } from "@/lib/packages";
 
 export const runtime = "nodejs";
 
@@ -23,6 +24,8 @@ export async function GET() {
     practitioner,
     pinMustChange: practitioner ? await pinMustChange() : false,
     client: client ? { id: client.id, name: client.name, email: client.email, phone: client.phone } : null,
+    packages: client ? await listPackages(client.id) : [],
+    packageLines: client ? packageRemainingLines(await listPackages(client.id)) : [],
     profile: await publicProfile(),
   });
 }

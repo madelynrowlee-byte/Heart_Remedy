@@ -19,6 +19,7 @@ import {
   setBookingReachedOut,
   summarizeClient,
 } from "@/lib/store";
+import { withBookingPackageLabels, withSessionPackageLabels } from "@/lib/packages";
 
 export const runtime = "nodejs";
 
@@ -41,13 +42,14 @@ export async function GET() {
   ]);
 
   const profile = await publicProfile();
-  const bookings = await listBookings({ clientId: client.id });
+  const packages = await listPackages(client.id);
+  const bookings = withBookingPackageLabels(await listBookings({ clientId: client.id }), packages);
   return json({
     profile,
     client: await summarizeClient(client),
     bookings,
-    sessions: await listSessions(client.id),
-    packages: await listPackages(client.id),
+    sessions: withSessionPackageLabels(await listSessions(client.id), bookings, packages),
+    packages,
     ledger: await listLedger(client.id),
     messages: await listMessages(client.id),
     services: await listServices(),

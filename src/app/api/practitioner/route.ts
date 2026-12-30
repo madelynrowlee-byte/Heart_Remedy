@@ -27,6 +27,8 @@ import {
   updateSettings,
 } from "@/lib/store";
 import { PaymentOption, SessionFormat } from "@/lib/types";
+import { withBookingPackageLabels, withSessionPackageLabels } from "@/lib/packages";
+import { releasePackageSession } from "@/lib/booking";
 import { localDate } from "@/lib/time";
 import { normalizeDocketDigest } from "@/lib/docket";
 
@@ -56,7 +58,8 @@ export async function GET(request: NextRequest) {
   }
 
   if (view === "dashboard") {
-    const bookings = await listBookings();
+    const packages = await listPackages();
+    const bookings = withBookingPackageLabels(await listBookings(), packages);
     const settings = await getSettings();
     const today = localDate(settings.timezone);
     const notifications = await listNotifications();
@@ -97,11 +100,13 @@ export async function GET(request: NextRequest) {
       nowIso(),
       clientId,
     ]);
+    const packages = await listPackages(clientId);
+    const bookings = withBookingPackageLabels(await listBookings({ clientId }), packages);
     return json({
       client: await summarizeClient(client),
-      bookings: await listBookings({ clientId }),
-      sessions: await listSessions(clientId),
-      packages: await listPackages(clientId),
+      bookings,
+      sessions: withSessionPackageLabels(await listSessions(clientId), bookings, packages),
+      packages,
       ledger: await listLedger(clientId),
       messages: await listMessages(clientId),
       services: await listServices(true),
@@ -460,13 +465,26 @@ export async function POST(request: NextRequest) {
     if (action === "cancelBooking") {
       const booking = await getBooking(String(body.bookingId));
       if (!booking) return error("Booking not found.", 404);
-      await db.run("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?", [nowIso(), booking.id]);
-      if (booking.packagePurchaseId) {
-        await db.run(
-          "UPDATE package_purchases SET sessions_used = CASE WHEN sessions_used > 0 THEN sessions_used - 1 ELSE 0 END WHERE id = ?",
-          [booking.packagePurchaseId],
-        );
+      if (booking.status === "scheduled") {
+        await db.run("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?", [nowIso(), booking.id]);
+        await releasePackageSession(booking.packagePurchaseId);
       }
+      await bumpSync();
+      return json({ ok: true });
+    }
+
+    if (action === "adjustPackage") {
+      const packageId = String(body.packageId ?? "");
+      const sessionsLeft = Number(body.sessionsLeft);
+      const pack = await db.get<{ sessions_total: number }>("SELECT sessions_total FROM package_purchases WHERE id = ?", [packageId]);
+      if (!pack) return error("Package not found.", 404);
+      if (!Number.isInteger(sessionsLeft) || sessionsLeft < 0 || sessionsLeft > Number(pack.sessions_total)) {
+        return error(`Sessions left must be a whole number from 0 to ${pack.sessions_total}.`);
+      }
+      await db.run("UPDATE package_purchases SET sessions_used = ? WHERE id = ?", [
+        Number(pack.sessions_total) - sessionsLeft,
+        packageId,
+      ]);
       await bumpSync();
       return json({ ok: true });
     }
@@ -481,7 +499,7 @@ export async function POST(request: NextRequest) {
         email: "",
         phone: "",
         clientId: String(body.clientId),
-        usePackageCredit: Boolean(body.usePackageCredit),
+        buyNewPackage: Boolean(body.buyNewPackage),
         practitionerOverride: true,
       });
       return json({ ok: true, bookingId: result.bookingId });

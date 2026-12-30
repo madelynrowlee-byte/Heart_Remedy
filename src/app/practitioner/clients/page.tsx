@@ -51,6 +51,9 @@ export default function ClientsPage() {
                 <div className="mt-2 text-sm">
                   {client.sessionsCompleted} sessions · {client.phoneSessions} phone · {client.inPersonSessions} in person
                 </div>
+                {client.packageLines?.length ? (
+                  <div className="mt-1 text-sm">{client.packageLines.join(" · ")}</div>
+                ) : null}
               </div>
               <div className="text-right">
                 <div className={client.balanceCents > 0 ? "text-[var(--rose-deep)]" : "text-[var(--sage-deep)]"}>

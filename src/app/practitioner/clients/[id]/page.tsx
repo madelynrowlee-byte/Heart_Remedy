@@ -21,6 +21,60 @@ type Detail = {
   balanceCents: number;
 };
 
+function PackageAdjust({
+  packageId,
+  sessionsLeft,
+  sessionsTotal,
+  onSaved,
+}: {
+  packageId: string;
+  sessionsLeft: number;
+  sessionsTotal: number;
+  onSaved: () => void;
+}) {
+  const [value, setValue] = useState(String(sessionsLeft));
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    setValue(String(sessionsLeft));
+  }, [sessionsLeft]);
+
+  return (
+    <div className="mt-2 grid gap-2">
+      <label className="field">
+        <span>Adjust sessions left</span>
+        <input
+          className="input"
+          type="number"
+          min={0}
+          max={sessionsTotal}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+      </label>
+      <button
+        className="btn btn-secondary text-sm"
+        type="button"
+        onClick={async () => {
+          try {
+            await api("/api/practitioner", {
+              method: "POST",
+              body: JSON.stringify({ action: "adjustPackage", packageId, sessionsLeft: Number(value) }),
+            });
+            setMessage("Package sessions updated.");
+            onSaved();
+          } catch (err) {
+            setMessage(err instanceof Error ? err.message : "Could not update package sessions.");
+          }
+        }}
+      >
+        Save sessions left
+      </button>
+      {message ? <p className="text-sm muted">{message}</p> : null}
+    </div>
+  );
+}
+
 export default function ClientDetailPage() {
   const params = useParams<{ id: string }>();
   const [data, setData] = useState<Detail | null>(null);
@@ -102,8 +156,29 @@ export default function ClientDetailPage() {
           <div className="serif text-3xl">{data.balanceCents > 0 ? formatMoney(data.balanceCents) : "Up to date"}</div>
         </article>
         <article className="card p-4">
-          <div className="label">Package credits</div>
-          <div className="serif text-3xl">{data.client.packageCredits}</div>
+          <div className="label">Package sessions</div>
+          {data.packages.length ? (
+            <div className="mt-2 grid gap-3">
+              {data.packages.map((pack) => {
+                const left = Math.max(0, pack.sessionsTotal - pack.sessionsUsed);
+                return (
+                  <div key={pack.id}>
+                    <div className="serif text-3xl">
+                      {left} of {pack.sessionsTotal} sessions left
+                    </div>
+                    <PackageAdjust
+                      packageId={pack.id}
+                      sessionsLeft={left}
+                      sessionsTotal={pack.sessionsTotal}
+                      onSaved={load}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="serif text-3xl">None</div>
+          )}
         </article>
       </div>
 
@@ -114,6 +189,7 @@ export default function ClientDetailPage() {
             <div>
               {formatDisplayDate(booking.localDate)} · {formatDisplayTime(booking.localTime)} ·{" "}
               {booking.format === "phone" ? "Over the Phone" : "In Person"} · {booking.status}
+              {booking.packageLabel ? ` · ${booking.packageLabel}` : ""}
             </div>
             {booking.status === "scheduled" ? (
               <div className="flex flex-wrap items-center gap-3">
@@ -228,6 +304,7 @@ export default function ClientDetailPage() {
             <div className="serif text-xl">{formatDisplayDate(session.localDate)}</div>
             <div className="text-sm muted">
               {session.format === "phone" ? "Over the Phone" : "In Person"} · {session.trappedEmotions.length} released
+              {session.packageLabel ? ` · ${session.packageLabel}` : ""}
             </div>
             <div className="my-2 flex flex-wrap gap-2">
               {session.trappedEmotions.map((emotion) => (

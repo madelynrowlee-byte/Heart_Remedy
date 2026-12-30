@@ -6,11 +6,13 @@ import { ClientShell } from "@/components/ClientShell";
 import { api } from "@/components/api";
 import { useLive } from "@/components/useLive";
 import { formatMoney } from "@/lib/money";
-import { LedgerEntry, PaymentOption } from "@/lib/types";
+import { packageRemainingLines } from "@/lib/packages";
+import { LedgerEntry, PackagePurchase, PaymentOption } from "@/lib/types";
 
 type ClientData = {
   balanceCents: number;
   ledger: LedgerEntry[];
+  packages: PackagePurchase[];
   settings: { paymentOptions: PaymentOption[] };
 };
 
@@ -71,6 +73,15 @@ export default function BalancePage() {
           </div>
         ) : null}
       </section>
+
+      {packageRemainingLines(data?.packages ?? []).length ? (
+        <section className="card mb-5 p-5">
+          <h2 className="serif mb-2 text-2xl">Package sessions</h2>
+          {packageRemainingLines(data?.packages ?? []).map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </section>
+      ) : null}
 
       {options.length === 0 ? (
         <section className="card mb-5 p-5">

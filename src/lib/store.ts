@@ -33,6 +33,7 @@ import {
   Settings,
   WeeklyWindow,
 } from "./types";
+import { packageRemainingLines } from "./packages";
 import { phonesMatch } from "./phone";
 
 type Row = Record<string, unknown>;
@@ -273,6 +274,7 @@ export async function summarizeClient(client: Client): Promise<ClientSummary> {
     upcomingCount: bookings.filter((booking) => booking.status === "scheduled").length,
     unreadCount: unread,
     packageCredits: packages.reduce((sum, pack) => sum + Math.max(0, pack.sessionsTotal - pack.sessionsUsed), 0),
+    packageLines: packageRemainingLines(packages),
   };
 }
 

@@ -95,6 +95,7 @@ export type Booking = {
   createdAt: string;
   updatedAt: string;
   notes: string;
+  packageLabel?: string | null;
 };
 
 export type PackagePurchase = {
@@ -119,6 +120,7 @@ export type SessionRecord = {
   isSample: boolean;
   createdAt: string;
   updatedAt: string;
+  packageLabel?: string | null;
 };
 
 export type LedgerEntry = {
@@ -168,4 +170,5 @@ export type ClientSummary = Client & {
   upcomingCount: number;
   unreadCount: number;
   packageCredits: number;
+  packageLines: string[];
 };

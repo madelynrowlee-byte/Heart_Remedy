@@ -8,7 +8,8 @@ import { api } from "@/components/api";
 import { formatMoney } from "@/lib/money";
 import { smsHref } from "@/lib/phone";
 import { formatDisplayDate, formatShortDate } from "@/lib/time";
-import { Service, SessionFormat, Slot } from "@/lib/types";
+import { packageRemainingLines, packageUseNotice } from "@/lib/packages";
+import { PackagePurchase, Service, SessionFormat, Slot } from "@/lib/types";
 
 type HomeData = {
   profile: { phone: string; practitionerName: string };
@@ -29,26 +30,58 @@ export default function BookPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [usePackageCredit, setUsePackageCredit] = useState(false);
+  const [buyNewPackage, setBuyNewPackage] = useState(false);
+  const [packages, setPackages] = useState<PackagePurchase[]>([]);
+  const [signedIn, setSignedIn] = useState(false);
   const [error, setError] = useState("");
   const [slotsLoading, setSlotsLoading] = useState(false);
-  const [result, setResult] = useState<{ bookingId: string; accessCode: string; clientName: string } | null>(null);
+  const [result, setResult] = useState<{
+    bookingId: string;
+    accessCode: string;
+    clientName: string;
+    usedExistingPackage?: boolean;
+    boughtPackage?: boolean;
+  } | null>(null);
 
   const service = useMemo(() => home?.services.find((item) => item.id === serviceId) ?? null, [home, serviceId]);
+  const packageLines = packageRemainingLines(packages);
+  const packageNotice = packageUseNotice(packages);
+  const coveredByPackage = Boolean(packageNotice) && service?.kind === "individual" && service.durationMinutes === 30;
+  const packageChoiceUsesExisting = Boolean(packageNotice) && service?.kind === "package" && !buyNewPackage;
 
   useEffect(() => {
     api<HomeData>("/api/public?view=home").then((data) => {
       setHome(data);
       setServiceId(data.services[0]?.id ?? "");
     });
-    api<{ client: { name: string; email: string; phone: string } | null }>("/api/auth").then((auth) => {
+    api<{
+      client: { name: string; email: string; phone: string } | null;
+      packages?: PackagePurchase[];
+    }>("/api/auth").then((auth) => {
       if (auth.client) {
+        setSignedIn(true);
         setName(auth.client.name);
         setEmail(auth.client.email);
         setPhone(auth.client.phone);
+        setPackages(auth.packages ?? []);
       }
     });
   }, []);
+
+  useEffect(() => {
+    if (signedIn) return;
+    if (!email.trim() && !phone.trim()) {
+      setPackages([]);
+      return;
+    }
+    const handle = window.setTimeout(() => {
+      const params = new URLSearchParams({ view: "packageBalance", email, phone });
+      api<{ packages: PackagePurchase[] }>(`/api/public?${params.toString()}`)
+        .then((data) => setPackages(data.packages ?? []))
+        .catch(() => setPackages([]));
+    }, 250);
+    return () => window.clearTimeout(handle);
+  }, [email, phone, signedIn]);
 
   useEffect(() => {
     if (!serviceId) return;
@@ -77,9 +110,15 @@ export default function BookPage() {
     event.preventDefault();
     setError("");
     try {
-      const booked = await api<{ bookingId: string; accessCode: string; clientName: string }>("/api/public", {
+      const booked = await api<{
+        bookingId: string;
+        accessCode: string;
+        clientName: string;
+        usedExistingPackage?: boolean;
+        boughtPackage?: boolean;
+      }>("/api/public", {
         method: "POST",
-        body: JSON.stringify({ serviceId, date, time, format, name, email, phone, usePackageCredit }),
+        body: JSON.stringify({ serviceId, date, time, format, name, email, phone, buyNewPackage }),
       });
       setResult(booked);
     } catch (err) {
@@ -96,6 +135,9 @@ export default function BookPage() {
             Your session is saved. Keep this access code so you can return to your receipts and balance:{" "}
             <strong>{result.accessCode}</strong>
           </p>
+          {result.usedExistingPackage ? (
+            <p className="mb-4 text-sm">This visit used a package session. No charge.</p>
+          ) : null}
           <CalendarActions bookingId={result.bookingId} />
           {format === "in_person" && home?.profile.phone ? (
             <a
@@ -125,6 +167,13 @@ export default function BookPage() {
         <h1 className="serif text-4xl">Book with Madelyn</h1>
         <p className="muted">{"Tomorrow's booking becomes unavailable to clients at 9:00 PM Mountain Time."}</p>
         {home?.cutoff.active ? <p className="muted">Tomorrow is now closed for new bookings.</p> : null}
+        {packageLines.length ? (
+          <div className="mt-4 rounded-2xl bg-[var(--cream)] p-4 text-sm leading-6">
+            {packageLines.map((line) => (
+              <p key={line}>{line}</p>
+            ))}
+          </div>
+        ) : null}
       </section>
 
       <form className="grid min-w-0 gap-4" onSubmit={onSubmit}>
@@ -133,7 +182,10 @@ export default function BookPage() {
             <button
               type="button"
               key={item.id}
-              onClick={() => setServiceId(item.id)}
+              onClick={() => {
+                setServiceId(item.id);
+                setBuyNewPackage(false);
+              }}
               className={`card min-w-0 p-4 text-left ${serviceId === item.id ? "ring-2 ring-[var(--rose)]" : ""}`}
             >
               <div className="book-title">{item.name}</div>
@@ -234,16 +286,33 @@ export default function BookPage() {
             <span>Email</span>
             <input type="email" value={email} onChange={(event) => setEmail(event.target.value)} />
           </label>
-          {service?.kind === "individual" ? (
-            <label className="flex items-center gap-2 text-sm md:col-span-2">
-              <input type="checkbox" checked={usePackageCredit} onChange={(event) => setUsePackageCredit(event.target.checked)} />
-              Use a remaining package session if I have one
-            </label>
-          ) : (
+          {coveredByPackage ? (
+            <p className="rounded-2xl bg-[var(--cream)] p-4 text-sm leading-6 md:col-span-2">{packageNotice}</p>
+          ) : null}
+          {packageNotice && service?.kind === "individual" && service.durationMinutes !== 30 ? (
+            <p className="text-sm muted md:col-span-2">This check-in is not covered by a package and is charged normally.</p>
+          ) : null}
+          {service?.kind === "package" && packageNotice ? (
+            <div className="rounded-2xl bg-[var(--cream)] p-4 text-sm leading-6 md:col-span-2">
+              <p>
+                You still have {packageLines.join(" and ")}. This booking will use one of those sessions, with no extra
+                charge, unless you buy a new package instead.
+              </p>
+              <label className="mt-3 flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={buyNewPackage}
+                  onChange={(event) => setBuyNewPackage(event.target.checked)}
+                />
+                Buy a new package instead
+              </label>
+            </div>
+          ) : null}
+          {service?.kind === "package" && !packageChoiceUsesExisting ? (
             <p className="text-sm muted md:col-span-2">
               This package reserves your first session now. Remaining sessions can be booked later from your account.
             </p>
-          )}
+          ) : null}
           {error ? <p className="text-sm text-[var(--rose-deep)] md:col-span-2">{error}</p> : null}
           <button className="btn btn-primary md:col-span-2" type="submit" disabled={!time}>
             Reserve this time
