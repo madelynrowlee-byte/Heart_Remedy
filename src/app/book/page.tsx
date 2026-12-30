@@ -133,6 +133,7 @@ export default function BookPage() {
               {item.compareAtCents && item.compareAtCents > item.priceCents ? (
                 <div className="text-sm text-[var(--sage-deep)]">Save {formatMoney(item.compareAtCents - item.priceCents)}</div>
               ) : null}
+              {item.description ? <p className="mt-2 text-sm leading-6 muted">{item.description}</p> : null}
             </button>
           ))}
         </div>

@@ -4,13 +4,16 @@ import { addDays, localDate, zonedLocalToUtc } from "./time";
 
 const TIMEZONE = "America/Denver";
 
-export const SERVICE_CATALOG_VERSION = "2026-12-30-four-options";
+export const SERVICE_CATALOG_VERSION = "2026-12-30-checkin-description";
+
+const CHECKIN_DESCRIPTION =
+  "The check in option is for anyone who's had their work done and wants to check in on a specific topic or do a touch up after their sessions. It's for fine tuning and following up.";
 
 export const CURRENT_SERVICES = [
   ["svc-session-30", "30-Minute Session", "", "individual", 30, 4000, 1, null, 1, 1, 1, 1],
   ["svc-pack-3", "3 Sessions (30 min each)", "", "package", 30, 10500, 3, 12000, 1, 1, 1, 2],
   ["svc-pack-10", "10 Sessions (30 min each)", "", "package", 30, 32000, 10, 40000, 1, 1, 1, 3],
-  ["svc-checkin-15", "15-Minute Check-In", "", "individual", 15, 2000, 1, null, 1, 1, 1, 4],
+  ["svc-checkin-15", "15-Minute Check-In", CHECKIN_DESCRIPTION, "individual", 15, 2000, 1, null, 1, 1, 1, 4],
 ] as const;
 
 const LEGACY_SERVICE_MAP: Record<string, string> = {
@@ -66,6 +69,15 @@ export async function seedIfNeeded(db: Queryable) {
 export async function syncServiceCatalog(db: Queryable) {
   const applied = await db.get<{ value: string }>("SELECT value FROM meta WHERE key = 'service_catalog'");
   if (applied?.value === SERVICE_CATALOG_VERSION) return;
+
+  if (applied?.value === "2026-12-30-four-options") {
+    await db.run("UPDATE services SET description = ? WHERE id = ?", [CHECKIN_DESCRIPTION, "svc-checkin-15"]);
+    await db.run(
+      "INSERT INTO meta(key, value) VALUES('service_catalog', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [SERVICE_CATALOG_VERSION],
+    );
+    return;
+  }
 
   for (const service of CURRENT_SERVICES) {
     await db.run(
