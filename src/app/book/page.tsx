@@ -44,7 +44,7 @@ type DateInfo = { date: string; slotCount: number; lockedByCutoff: boolean };
 export default function BookPage() {
   const [home, setHome] = useState<HomeData | null>(null);
   const [serviceId, setServiceId] = useState("");
-  const [format, setFormat] = useState<SessionFormat | "">("phone");
+  const [format, setFormat] = useState<SessionFormat | "">("");
   const [dates, setDates] = useState<DateInfo[]>([]);
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -84,7 +84,6 @@ export default function BookPage() {
   useEffect(() => {
     api<HomeData>("/api/public?view=home").then((data) => {
       setHome(data);
-      setServiceId(data.services[0]?.id ?? "");
     });
     api<{
       client: { name: string; email: string; phone: string } | null;
@@ -116,6 +115,23 @@ export default function BookPage() {
   }, [email, phone, signedIn]);
 
   useEffect(() => {
+    function resetChoices() {
+      setServiceId("");
+      setFormat("");
+      setDates([]);
+      setDate("");
+      setSlots([]);
+      setTime("");
+      setBuyNewPackage(false);
+    }
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) resetChoices();
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
+
+  useEffect(() => {
     if (!serviceId) {
       setDates([]);
       setDate("");
@@ -124,12 +140,12 @@ export default function BookPage() {
       return;
     }
     let cancelled = false;
+    setDate("");
+    setTime("");
+    setSlots([]);
     api<{ dates: DateInfo[] }>(`/api/public?view=availability&serviceId=${serviceId}`).then((data) => {
       if (cancelled) return;
       setDates(data.dates);
-      const firstOpen = data.dates.find((item) => item.slotCount > 0);
-      setDate(firstOpen?.date ?? "");
-      setTime("");
     });
     return () => {
       cancelled = true;
@@ -167,7 +183,7 @@ export default function BookPage() {
       .then((data) => {
         if (cancelled) return;
         setSlots(data.slots);
-        setTime(data.slots[0]?.time ?? "");
+        setTime("");
       })
       .finally(() => {
         if (!cancelled) setSlotsLoading(false);
@@ -317,6 +333,7 @@ export default function BookPage() {
           ))}
         </div>
 
+        {service ? (
         <div className="card p-5">
           <h2 className="serif mb-3 text-2xl">How would you like to meet?</h2>
           <div className="flex flex-wrap gap-2">
@@ -358,7 +375,9 @@ export default function BookPage() {
             </div>
           ) : null}
         </div>
+        ) : null}
 
+        {service ? (
         <div className="card min-w-0 overflow-hidden p-5">
           <h2 className="serif mb-3 text-2xl">Choose a day</h2>
           <div className="flex max-w-full gap-2 overflow-x-auto pb-2">
@@ -398,7 +417,9 @@ export default function BookPage() {
             {date && !slotsLoading && !slots.length ? <p className="muted">No open times on this day.</p> : null}
           </div>
         </div>
+        ) : null}
 
+        {service ? (
         <div className="card grid gap-4 p-5 md:grid-cols-2">
           <label className="field">
             <span>Your name</span>
@@ -440,9 +461,7 @@ export default function BookPage() {
             </p>
           ) : null}
           {error ? <p className="text-sm text-[var(--rose-deep)] md:col-span-2">{error}</p> : null}
-          {!service ? (
-            <p className="text-sm muted md:col-span-2">Choose a session to continue.</p>
-          ) : dueCents > 0 ? (
+          {dueCents > 0 ? (
             <div className="grid gap-3 md:col-span-2">
               <div className="rounded-2xl bg-[var(--cream)] p-4">
                 <div className="label">Amount due</div>
@@ -477,6 +496,9 @@ export default function BookPage() {
             </button>
           )}
         </div>
+        ) : (
+          <p className="text-sm muted">Choose a session to continue.</p>
+        )}
       </form>
 
       <section className="card mt-5 p-5">
