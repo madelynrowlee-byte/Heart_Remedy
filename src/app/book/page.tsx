@@ -7,15 +7,34 @@ import { CalendarActions } from "@/components/CalendarActions";
 import { api } from "@/components/api";
 import { formatMoney } from "@/lib/money";
 import { smsHref } from "@/lib/phone";
-import { formatDisplayDate, formatShortDate } from "@/lib/time";
-import { packageRemainingLines, packageUseNotice } from "@/lib/packages";
-import { PackagePurchase, Service, SessionFormat, Slot } from "@/lib/types";
+import { formatDisplayDate, formatDisplayTime, formatShortDate } from "@/lib/time";
+import { nextOpenPackage, packageCoversService, packageRemainingLines, packageUseNotice } from "@/lib/packages";
+import { venmoPayUrl } from "@/lib/placeholders";
+import { PackagePurchase, PaymentOption, Service, SessionFormat, Slot } from "@/lib/types";
 
 type HomeData = {
-  profile: { phone: string; practitionerName: string };
+  profile: { phone: string; practitionerName: string; paymentOptions?: PaymentOption[] };
   services: Service[];
   cutoff: { message: string; active: boolean };
 };
+
+function amountDue(service: Service | null, packages: PackagePurchase[], buyNewPackage: boolean) {
+  if (!service) return 0;
+  const credit = nextOpenPackage(packages);
+  const usesExisting =
+    Boolean(credit) &&
+    !buyNewPackage &&
+    (packageCoversService(service) || (service.kind === "package" && service.durationMinutes === 30));
+  return usesExisting ? 0 : service.priceCents;
+}
+
+function paymentNote(serviceName: string, date: string, time: string) {
+  const [, month, day] = date.split("-").map(Number);
+  const monthName = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2026, month - 1, day)),
+  );
+  return `Heart Remedy – ${serviceName} – ${monthName} ${day} ${formatDisplayTime(time)}`;
+}
 
 type DateInfo = { date: string; slotCount: number; lockedByCutoff: boolean };
 
@@ -41,6 +60,7 @@ export default function BookPage() {
     clientName: string;
     usedExistingPackage?: boolean;
     boughtPackage?: boolean;
+    pending?: boolean;
   } | null>(null);
 
   const service = useMemo(() => home?.services.find((item) => item.id === serviceId) ?? null, [home, serviceId]);
@@ -48,6 +68,9 @@ export default function BookPage() {
   const packageNotice = packageUseNotice(packages);
   const coveredByPackage = Boolean(packageNotice) && service?.kind === "individual" && service.durationMinutes === 30;
   const packageChoiceUsesExisting = Boolean(packageNotice) && service?.kind === "package" && !buyNewPackage;
+  const dueCents = amountDue(service, packages, buyNewPackage);
+  const venmo = home?.profile.paymentOptions?.find((option) => option.id === "venmo");
+  const venmoHandle = venmo?.handle || "@Madelyn-Rowley-1";
 
   useEffect(() => {
     api<HomeData>("/api/public?view=home").then((data) => {
@@ -116,6 +139,7 @@ export default function BookPage() {
         clientName: string;
         usedExistingPackage?: boolean;
         boughtPackage?: boolean;
+        pending?: boolean;
       }>("/api/public", {
         method: "POST",
         body: JSON.stringify({ serviceId, date, time, format, name, email, phone, buyNewPackage }),
@@ -130,7 +154,12 @@ export default function BookPage() {
     return (
       <ClientShell>
         <section className="card mx-auto max-w-2xl p-6">
-          <h1 className="serif mb-2 text-4xl">You are booked, {result.clientName.split(" ")[0]}</h1>
+          <h1 className="serif mb-2 text-4xl">
+            {result.pending ? "Your time is held" : `You are booked, ${result.clientName.split(" ")[0]}`}
+          </h1>
+          {result.pending ? (
+            <p className="mb-4">Your time is held. Madelyn will confirm once your Venmo payment comes through.</p>
+          ) : null}
           <p className="mb-4 muted">
             Your session is saved. Keep this access code so you can return to your receipts and balance:{" "}
             <strong>{result.accessCode}</strong>
@@ -138,7 +167,7 @@ export default function BookPage() {
           {result.usedExistingPackage ? (
             <p className="mb-4 text-sm">This visit used a package session. No charge.</p>
           ) : null}
-          <CalendarActions bookingId={result.bookingId} />
+          {result.pending ? null : <CalendarActions bookingId={result.bookingId} />}
           {format === "in_person" && home?.profile.phone ? (
             <a
               className="btn btn-primary mt-4"
@@ -186,9 +215,17 @@ export default function BookPage() {
                 setServiceId(item.id);
                 setBuyNewPackage(false);
               }}
-              className={`card min-w-0 p-4 text-left ${serviceId === item.id ? "ring-2 ring-[var(--rose)]" : ""}`}
+              aria-pressed={serviceId === item.id}
+              className={`card choice-card min-w-0 p-4 text-left ${serviceId === item.id ? "choice-card-selected" : ""}`}
             >
-              <div className="book-title">{item.name}</div>
+              <div className="flex items-start justify-between gap-3">
+                <div className="book-title">{item.name}</div>
+                {serviceId === item.id ? (
+                  <span className="choice-check" aria-hidden="true">
+                    ✓
+                  </span>
+                ) : null}
+              </div>
               <div className="book-price mt-3 text-[1.65rem]">{formatMoney(item.priceCents)}</div>
               {item.compareAtCents && item.compareAtCents > item.priceCents ? (
                 <div className="mt-1 flex flex-wrap items-baseline gap-2">
@@ -204,15 +241,21 @@ export default function BookPage() {
         <div className="card p-5">
           <h2 className="serif mb-3 text-2xl">How would you like to meet?</h2>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={`btn ${format === "phone" ? "btn-primary" : "btn-secondary"}`} onClick={() => setFormat("phone")}>
-              Over the Phone
+            <button
+              type="button"
+              aria-pressed={format === "phone"}
+              className={`btn ${format === "phone" ? "btn-primary" : "btn-secondary"}`}
+              onClick={() => setFormat("phone")}
+            >
+              {format === "phone" ? "✓ " : ""}Over the Phone
             </button>
             <button
               type="button"
+              aria-pressed={format === "in_person"}
               className={`btn ${format === "in_person" ? "btn-primary" : "btn-secondary"}`}
               onClick={() => setFormat("in_person")}
             >
-              In Person
+              {format === "in_person" ? "✓ " : ""}In Person
             </button>
           </div>
           {format === "in_person" ? (
@@ -246,8 +289,9 @@ export default function BookPage() {
                 key={item.date}
                 disabled={item.slotCount === 0}
                 onClick={() => setDate(item.date)}
-                className={`min-w-[7.6rem] rounded-2xl border px-3 py-3 ${
-                  date === item.date ? "border-[var(--rose)] bg-[var(--blush)]" : "border-[var(--line)] bg-white/70"
+                aria-pressed={date === item.date}
+                className={`choice-card min-w-[7.6rem] rounded-2xl border px-3 py-3 ${
+                  date === item.date ? "choice-card-selected" : "border-[var(--line)] bg-white/70"
                 } ${item.slotCount === 0 ? "opacity-45" : ""}`}
               >
                 <div className="book-amount whitespace-nowrap text-base">{formatShortDate(item.date)}</div>
@@ -263,8 +307,10 @@ export default function BookPage() {
                 type="button"
                 key={slot.time}
                 onClick={() => setTime(slot.time)}
+                aria-pressed={time === slot.time}
                 className={`btn book-amount text-base ${time === slot.time ? "btn-primary" : "btn-secondary"}`}
               >
+                {time === slot.time ? "✓ " : ""}
                 {slot.label}
               </button>
             ))}
@@ -314,9 +360,32 @@ export default function BookPage() {
             </p>
           ) : null}
           {error ? <p className="text-sm text-[var(--rose-deep)] md:col-span-2">{error}</p> : null}
-          <button className="btn btn-primary md:col-span-2" type="submit" disabled={!time}>
-            Reserve this time
-          </button>
+          {dueCents > 0 ? (
+            <div className="grid gap-3 md:col-span-2">
+              <div className="rounded-2xl bg-[var(--cream)] p-4">
+                <div className="label">Amount due</div>
+                <div className="book-amount text-2xl text-[var(--ink)]">{formatMoney(dueCents)}</div>
+                <p className="mt-1 text-sm muted">Venmo {venmoHandle}</p>
+              </div>
+              <a
+                className="btn btn-primary w-full text-base"
+                href={
+                  date && time && service
+                    ? venmoPayUrl(venmoHandle, dueCents, paymentNote(service.name, date, time))
+                    : "https://venmo.com/u/Madelyn-Rowley-1"
+                }
+              >
+                Pay {formatMoney(dueCents)} on Venmo
+              </a>
+              <button className="btn btn-gold w-full" type="submit" disabled={!time || !name.trim()}>
+                I&apos;ve sent payment
+              </button>
+            </div>
+          ) : (
+            <button className="btn btn-primary md:col-span-2" type="submit" disabled={!time}>
+              Reserve this time
+            </button>
+          )}
         </div>
       </form>
 

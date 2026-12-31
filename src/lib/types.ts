@@ -1,6 +1,6 @@
 export type SessionFormat = "phone" | "in_person";
 export type ServiceKind = "individual" | "package";
-export type BookingStatus = "scheduled" | "completed" | "cancelled";
+export type BookingStatus = "pending" | "scheduled" | "completed" | "cancelled";
 export type OverrideKind = "blocked" | "open";
 export type LedgerKind = "charge" | "payment" | "adjustment";
 export type MessageSender = "client" | "practitioner";

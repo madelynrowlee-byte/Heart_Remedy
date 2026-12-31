@@ -63,7 +63,7 @@ export default function HistoryPage() {
     );
   }
 
-  const upcoming = data?.bookings.filter((booking) => booking.status === "scheduled") ?? [];
+  const upcoming = data?.bookings.filter((booking) => booking.status === "scheduled" || booking.status === "pending") ?? [];
   const past = data?.sessions ?? [];
   const phone = data?.profile.phone ?? "";
 
@@ -92,8 +92,13 @@ export default function HistoryPage() {
                 </div>
                 {booking.packageLabel ? <div className="mt-1 text-sm">{booking.packageLabel}</div> : null}
               </div>
-              <span className="chip chip-sage">Scheduled</span>
+              <span className={`chip ${booking.status === "pending" ? "chip-gold" : "chip-sage"}`}>
+                {booking.status === "pending" ? "Pending payment" : "Scheduled"}
+              </span>
             </div>
+            {booking.status === "pending" ? (
+              <p className="mb-3 text-sm">Your time is held. Madelyn will confirm once your Venmo payment comes through.</p>
+            ) : null}
             {phone ? (
               <a
                 className="btn btn-secondary mt-3 text-sm"

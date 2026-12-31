@@ -87,7 +87,9 @@ export async function listSlotsForDate(
   if (date < localDate(settings.timezone, now) && !options?.ignoreCutoff) return [] as Slot[];
 
   const windows = await windowsForDate(date);
-  const bookings = (await listBookings({ status: "scheduled" })).filter((booking) => booking.localDate === date);
+  const bookings = (await listBookings()).filter(
+    (booking) => booking.localDate === date && (booking.status === "scheduled" || booking.status === "pending"),
+  );
   const slots: Slot[] = [];
   const nowParts = getZonedParts(now, settings.timezone);
 

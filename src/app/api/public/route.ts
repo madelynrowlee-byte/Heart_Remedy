@@ -73,6 +73,7 @@ export async function POST(request: NextRequest) {
       ...body,
       clientId: signedInId ?? undefined,
       buyNewPackage: Boolean(body.buyNewPackage),
+      requirePayment: true,
     });
     await setClientSession(result.client.id);
     return json({
@@ -84,6 +85,7 @@ export async function POST(request: NextRequest) {
       usedExistingPackage: result.usedExistingPackage,
       boughtPackage: result.boughtPackage,
       chargeCents: result.chargeCents,
+      pending: result.pending,
     });
   } catch (err) {
     return error(err instanceof Error ? err.message : "Could not book that session.");

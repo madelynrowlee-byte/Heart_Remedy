@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { hashPin, isPractitioner, isWeakPin, pinMustChange } from "@/lib/auth";
 import { cutoffStatus, listSlotsForDate } from "@/lib/availability";
-import { createBooking } from "@/lib/booking";
+import { confirmPendingPayment, createBooking } from "@/lib/booking";
 import { bumpSync, getDb, getSyncRevision, newId, nowIso, saveUpload, storageStatus } from "@/lib/db";
 import { error, json, readJson } from "@/lib/http";
 import { clearSampleData, seedAll } from "@/lib/seed";
@@ -19,6 +19,7 @@ import {
   listNotifications,
   listOverrides,
   listPackages,
+  deleteClient,
   listServices,
   listSessions,
   listWeekly,
@@ -69,6 +70,7 @@ export async function GET(request: NextRequest) {
       clients: await clientSummaries(),
       todayBookings: bookings.filter((booking) => booking.localDate === today && booking.status === "scheduled"),
       upcoming: bookings.filter((booking) => booking.status === "scheduled").slice(0, 8),
+      pendingPayments: bookings.filter((booking) => booking.status === "pending"),
       notifications: notifications.slice(0, 8),
       unreadNotifications: notifications.filter((item) => !item.readAt).length,
       revision: await getSyncRevision(),
@@ -465,10 +467,23 @@ export async function POST(request: NextRequest) {
     if (action === "cancelBooking") {
       const booking = await getBooking(String(body.bookingId));
       if (!booking) return error("Booking not found.", 404);
-      if (booking.status === "scheduled") {
+      if (booking.status === "scheduled" || booking.status === "pending") {
         await db.run("UPDATE bookings SET status = 'cancelled', updated_at = ? WHERE id = ?", [nowIso(), booking.id]);
         await releasePackageSession(booking.packagePurchaseId);
       }
+      await bumpSync();
+      return json({ ok: true });
+    }
+
+    if (action === "markPaid") {
+      await confirmPendingPayment(String(body.bookingId));
+      return json({ ok: true });
+    }
+
+    if (action === "deleteClient") {
+      const clientId = String(body.clientId ?? "");
+      if (!clientId) return error("Choose a client to delete.");
+      await deleteClient(clientId);
       await bumpSync();
       return json({ ok: true });
     }

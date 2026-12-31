@@ -76,6 +76,19 @@ function venmoProfileUrl(handle: string) {
   return username ? `https://venmo.com/u/${username}` : DEFAULT_VENMO.url;
 }
 
+export function venmoUsername(handle: string) {
+  return handle.trim().replace(/^@/, "") || "Madelyn-Rowley-1";
+}
+
+export function venmoPayUrl(handle: string, amountCents: number, note: string) {
+  const params = new URLSearchParams({
+    txn: "pay",
+    amount: (amountCents / 100).toFixed(2),
+    note,
+  });
+  return `https://venmo.com/${encodeURIComponent(venmoUsername(handle))}?${params.toString()}`;
+}
+
 export function withDefaultPaymentOptions(options: PaymentOption[]) {
   const next = options.map((option) => ({ ...option }));
   const index = next.findIndex((option) => option.id === "venmo");

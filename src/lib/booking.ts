@@ -25,6 +25,7 @@ export type BookInput = {
   clientId?: string;
   buyNewPackage?: boolean;
   practitionerOverride?: boolean;
+  requirePayment?: boolean;
 };
 
 export async function createBooking(input: BookInput) {
@@ -102,25 +103,28 @@ export async function createBooking(input: BookInput) {
       usedExistingPackage = true;
       chargeDescription = `${service.name} · package session`;
     } else if (service.kind === "package") {
-      packagePurchaseId = newId();
-      await db.run(
-        `INSERT INTO package_purchases (id, client_id, service_id, sessions_total, sessions_used, price_cents, created_at)
-         VALUES (?, ?, ?, ?, 1, ?, ?)`,
-        [packagePurchaseId, client.id, service.id, service.sessionCount, service.priceCents, nowIso()],
-      );
       chargeCents = service.priceCents;
       chargeDescription = `${service.name} · first session scheduled`;
       boughtPackage = true;
+      if (!input.requirePayment) {
+        packagePurchaseId = newId();
+        await db.run(
+          `INSERT INTO package_purchases (id, client_id, service_id, sessions_total, sessions_used, price_cents, created_at)
+           VALUES (?, ?, ?, ?, 1, ?, ?)`,
+          [packagePurchaseId, client.id, service.id, service.sessionCount, service.priceCents, nowIso()],
+        );
+      }
     } else {
       chargeCents = service.priceCents;
     }
 
+    const pending = Boolean(input.requirePayment) && chargeCents > 0 && !usedExistingPackage;
     const bookingId = newId();
     await db.run(
       `INSERT INTO bookings (
         id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
         format, status, reminder_offsets, is_sample, created_at, updated_at, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', '[1440,60,15]', 0, ?, ?, '')`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[1440,60,15]', 0, ?, ?, '')`,
       [
         bookingId,
         client.id,
@@ -131,12 +135,13 @@ export async function createBooking(input: BookInput) {
         slot.date,
         slot.time,
         input.format,
+        pending ? "pending" : "scheduled",
         nowIso(),
         nowIso(),
       ],
     );
 
-    if (chargeCents > 0) {
+    if (chargeCents > 0 && !pending) {
       await db.run(
         `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
          VALUES (?, ?, 'charge', ?, ?, '', ?, ?, ?)`,
@@ -144,14 +149,16 @@ export async function createBooking(input: BookInput) {
       );
     }
 
-    return { client, bookingId, createdClient, usedExistingPackage, boughtPackage, chargeCents };
+    return { client, bookingId, createdClient, usedExistingPackage, boughtPackage, chargeCents, pending };
   });
 
   await bumpSync();
   await createNotification({
-    kind: "booking",
-    title: `${result.client.name} booked a session`,
-    body: `${service.name} on ${input.date} at ${input.time} · ${input.format === "phone" ? "Over the Phone" : "In Person"}`,
+    kind: result.pending ? "payment" : "booking",
+    title: result.pending ? `${result.client.name} sent a booking payment` : `${result.client.name} booked a session`,
+    body: result.pending
+      ? `${service.name} on ${input.date} at ${input.time} is held until you mark the Venmo payment paid.`
+      : `${service.name} on ${input.date} at ${input.time} · ${input.format === "phone" ? "Over the Phone" : "In Person"}`,
     clientId: result.client.id,
   });
   void maybeSendWebhook({
@@ -164,6 +171,55 @@ export async function createBooking(input: BookInput) {
   });
 
   return result;
+}
+
+export async function confirmPendingPayment(bookingId: string) {
+  const db = await getDb();
+  const booking = await db.get<{
+    id: string;
+    client_id: string;
+    service_id: string;
+    package_purchase_id: string | null;
+    status: string;
+  }>("SELECT id, client_id, service_id, package_purchase_id, status FROM bookings WHERE id = ?", [bookingId]);
+  if (!booking) throw new Error("Booking not found.");
+  if (booking.status !== "pending") throw new Error("That booking is not waiting for payment.");
+  const service = await getService(booking.service_id);
+  if (!service) throw new Error("That service is not available.");
+
+  await withTransaction(async (tx) => {
+    let packagePurchaseId = booking.package_purchase_id;
+    if (service.kind === "package" && !packagePurchaseId) {
+      packagePurchaseId = newId();
+      await tx.run(
+        `INSERT INTO package_purchases (id, client_id, service_id, sessions_total, sessions_used, price_cents, created_at)
+         VALUES (?, ?, ?, ?, 1, ?, ?)`,
+        [packagePurchaseId, booking.client_id, service.id, service.sessionCount, service.priceCents, nowIso()],
+      );
+    }
+    const existingCharge = await tx.get<{ id: string }>("SELECT id FROM ledger WHERE booking_id = ? AND kind = 'charge'", [
+      bookingId,
+    ]);
+    if (!existingCharge && service.priceCents > 0) {
+      const description =
+        service.kind === "package" ? `${service.name} · first session scheduled` : service.name;
+      await tx.run(
+        `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
+         VALUES (?, ?, 'charge', ?, ?, '', ?, ?, ?)`,
+        [newId(), booking.client_id, service.priceCents, description, bookingId, packagePurchaseId, nowIso()],
+      );
+      await tx.run(
+        `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
+         VALUES (?, ?, 'payment', ?, 'Venmo payment confirmed', 'Venmo', ?, ?, ?)`,
+        [newId(), booking.client_id, service.priceCents, bookingId, packagePurchaseId, nowIso()],
+      );
+    }
+    await tx.run(
+      "UPDATE bookings SET status = 'scheduled', package_purchase_id = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
+      [packagePurchaseId, nowIso(), bookingId],
+    );
+  });
+  await bumpSync();
 }
 
 export async function releasePackageSession(packagePurchaseId: string | null) {

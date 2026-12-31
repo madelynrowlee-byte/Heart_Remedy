@@ -9,6 +9,9 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   const { id } = await context.params;
   const booking = await getBooking(id);
   if (!booking) return error("Session not found.", 404);
+  if (booking.status === "pending") {
+    return error("This time is held until Madelyn confirms the Venmo payment.", 409);
+  }
 
   const practitioner = await isPractitioner();
   const clientId = await getClientId();

@@ -14,6 +14,7 @@ type Dashboard = {
   clients: ClientSummary[];
   todayBookings: Booking[];
   upcoming: Booking[];
+  pendingPayments: Booking[];
   notifications: NotificationItem[];
 };
 
@@ -48,6 +49,60 @@ export default function PractitionerDashboardPage() {
           <div className="serif text-4xl">{owed.length}</div>
         </article>
       </div>
+
+      <section className="card mb-5 p-5">
+        <h2 className="serif mb-3 text-2xl">Pending payments</h2>
+        <div className="grid gap-2">
+          {(data?.pendingPayments ?? []).map((booking) => {
+            const client = data?.clients.find((item) => item.id === booking.clientId);
+            return (
+              <div key={booking.id} className="rounded-2xl bg-white/70 px-3 py-3">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <Link href={`/practitioner/clients/${booking.clientId}`} className="no-underline">
+                      {client?.name ?? "Client"}
+                    </Link>
+                    <div className="text-sm muted">
+                      {booking.localDate} · {formatDisplayTime(booking.localTime)} ·{" "}
+                      {booking.format === "phone" ? "Phone" : "In person"}
+                    </div>
+                  </div>
+                  <span className="chip chip-gold">Pending payment</span>
+                </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <button
+                    className="btn btn-primary text-sm"
+                    type="button"
+                    onClick={async () => {
+                      await api("/api/practitioner", {
+                        method: "POST",
+                        body: JSON.stringify({ action: "markPaid", bookingId: booking.id }),
+                      });
+                      load();
+                    }}
+                  >
+                    Mark paid
+                  </button>
+                  <button
+                    className="btn btn-secondary text-sm"
+                    type="button"
+                    onClick={async () => {
+                      await api("/api/practitioner", {
+                        method: "POST",
+                        body: JSON.stringify({ action: "cancelBooking", bookingId: booking.id }),
+                      });
+                      load();
+                    }}
+                  >
+                    Decline/Release
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+          {!data?.pendingPayments.length ? <p className="muted">No bookings are waiting for payment.</p> : null}
+        </div>
+      </section>
 
       <section className="card mb-5 p-5">
         <div className="mb-3 flex items-center justify-between">

@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { PractitionerShell } from "@/components/PractitionerShell";
 import { api } from "@/components/api";
 import { useLive } from "@/components/useLive";
@@ -77,6 +77,9 @@ function PackageAdjust({
 
 export default function ClientDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [data, setData] = useState<Detail | null>(null);
   const [emotions, setEmotions] = useState<string[]>([]);
   const [custom, setCustom] = useState("");
@@ -92,7 +95,7 @@ export default function ClientDetailPage() {
   const load = useCallback(() => {
     api<Detail>(`/api/practitioner?view=client&clientId=${params.id}`).then((detail) => {
       setData(detail);
-      const upcoming = detail.bookings.find((booking) => booking.status === "scheduled");
+      const upcoming = detail.bookings.find((booking) => booking.status === "scheduled" || booking.status === "pending");
       if (upcoming && !bookingId) {
         setBookingId(upcoming.id);
         setLocalDate(upcoming.localDate);
@@ -188,9 +191,35 @@ export default function ClientDetailPage() {
           <div key={booking.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/70 px-3 py-3 text-sm">
             <div>
               {formatDisplayDate(booking.localDate)} · {formatDisplayTime(booking.localTime)} ·{" "}
-              {booking.format === "phone" ? "Over the Phone" : "In Person"} · {booking.status}
+              {booking.format === "phone" ? "Over the Phone" : "In Person"} ·{" "}
+              {booking.status === "pending" ? "Pending payment" : booking.status}
               {booking.packageLabel ? ` · ${booking.packageLabel}` : ""}
             </div>
+            {booking.status === "pending" ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="chip chip-gold">Pending payment</span>
+                <button
+                  className="btn btn-primary text-sm"
+                  type="button"
+                  onClick={async () => {
+                    await api("/api/practitioner", { method: "POST", body: JSON.stringify({ action: "markPaid", bookingId: booking.id }) });
+                    load();
+                  }}
+                >
+                  Mark paid
+                </button>
+                <button
+                  className="btn btn-secondary text-sm"
+                  type="button"
+                  onClick={async () => {
+                    await api("/api/practitioner", { method: "POST", body: JSON.stringify({ action: "cancelBooking", bookingId: booking.id }) });
+                    load();
+                  }}
+                >
+                  Decline/Release
+                </button>
+              </div>
+            ) : null}
             {booking.status === "scheduled" ? (
               <div className="flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2">
@@ -395,6 +424,44 @@ export default function ClientDetailPage() {
             Send
           </button>
         </div>
+      </section>
+
+      <section className="card mt-5 grid gap-3 p-5">
+        <h2 className="serif text-2xl">Delete client</h2>
+        {confirmDelete ? (
+          <div className="rounded-2xl bg-[var(--cream)] p-4">
+            <p>
+              Delete {data.client.name} and all their bookings, notes, and balance? This can&apos;t be undone.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                className="btn btn-primary text-sm"
+                type="button"
+                onClick={async () => {
+                  try {
+                    await api("/api/practitioner", {
+                      method: "POST",
+                      body: JSON.stringify({ action: "deleteClient", clientId: data.client.id }),
+                    });
+                    router.push("/practitioner/clients");
+                  } catch (err) {
+                    setDeleteError(err instanceof Error ? err.message : "Could not delete that client.");
+                  }
+                }}
+              >
+                Delete client
+              </button>
+              <button className="btn btn-secondary text-sm" type="button" onClick={() => setConfirmDelete(false)}>
+                Cancel
+              </button>
+            </div>
+            {deleteError ? <p className="text-sm text-[var(--rose-deep)]">{deleteError}</p> : null}
+          </div>
+        ) : (
+          <button className="btn btn-secondary w-fit" type="button" onClick={() => setConfirmDelete(true)}>
+            Delete client
+          </button>
+        )}
       </section>
     </PractitionerShell>
   );

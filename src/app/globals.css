@@ -206,6 +206,29 @@ section {
   color: var(--gold-deep);
 }
 
+.choice-card {
+  border: 2px solid transparent;
+}
+
+.choice-card-selected {
+  background: var(--blush);
+  border-color: var(--rose-deep);
+  box-shadow: 0 0 0 1px var(--rose-deep);
+}
+
+.choice-check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 999px;
+  background: var(--rose-deep);
+  color: white;
+  font-size: 0.85rem;
+  line-height: 1;
+}
+
 .heart-cover {
   position: relative;
   overflow: hidden;

@@ -1,4 +1,4 @@
-import { getDb, newId, nowIso } from "./db";
+import { getDb, newId, nowIso, withTransaction } from "./db";
 import {
   mapBooking,
   mapClient,
@@ -271,7 +271,7 @@ export async function summarizeClient(client: Client): Promise<ClientSummary> {
     sessionsCompleted: sessions.length,
     phoneSessions: sessions.filter((session) => session.format === "phone").length,
     inPersonSessions: sessions.filter((session) => session.format === "in_person").length,
-    upcomingCount: bookings.filter((booking) => booking.status === "scheduled").length,
+    upcomingCount: bookings.filter((booking) => booking.status === "scheduled" || booking.status === "pending").length,
     unreadCount: unread,
     packageCredits: packages.reduce((sum, pack) => sum + Math.max(0, pack.sessionsTotal - pack.sessionsUsed), 0),
     packageLines: packageRemainingLines(packages),
@@ -295,6 +295,20 @@ export async function publicProfile() {
     cutoffHour: settings.cutoffHour,
     cutoffMinute: settings.cutoffMinute,
   };
+}
+
+export async function deleteClient(clientId: string) {
+  const client = await getClient(clientId);
+  if (!client) throw new Error("Client not found.");
+  await withTransaction(async (db) => {
+    await db.run("DELETE FROM messages WHERE client_id = ?", [clientId]);
+    await db.run("DELETE FROM ledger WHERE client_id = ?", [clientId]);
+    await db.run("DELETE FROM session_records WHERE client_id = ?", [clientId]);
+    await db.run("DELETE FROM bookings WHERE client_id = ?", [clientId]);
+    await db.run("DELETE FROM package_purchases WHERE client_id = ?", [clientId]);
+    await db.run("DELETE FROM notifications WHERE client_id = ?", [clientId]);
+    await db.run("DELETE FROM clients WHERE id = ?", [clientId]);
+  });
 }
 
 export function generateAccessCode() {

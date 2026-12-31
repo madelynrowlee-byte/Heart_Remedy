@@ -202,7 +202,7 @@ async function getRow(id: string) {
 async function overlaps(start: Date, end: Date, ignoreId?: string) {
   const db = await getDb();
   const rows = await db.all<{ id: string; starts_at: string; ends_at: string }>(
-    "SELECT id, starts_at, ends_at FROM bookings WHERE status = 'scheduled'",
+    "SELECT id, starts_at, ends_at FROM bookings WHERE status IN ('scheduled', 'pending')",
   );
   return rows.some((row) => {
     if (ignoreId && row.id === ignoreId) return false;
