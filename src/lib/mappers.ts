@@ -112,6 +112,7 @@ export function mapBooking(row: Row): Booking {
     paymentSource: String(row.payment_source ?? ""),
     venmoTransactionId: String(row.venmo_transaction_id ?? ""),
     paidAt: String(row.paid_at ?? ""),
+    paymentSubmitted: Boolean(Number(row.payment_submitted ?? 0)),
   };
 }
 

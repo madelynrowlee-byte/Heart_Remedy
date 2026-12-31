@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
 
   if (body.role === "client") {
     if (!body.identifier || !body.accessCode) {
-      return error("Enter your email or phone and access code.");
+      return error("Enter your phone and access code.");
     }
     const client = await findClientForLogin(body.identifier, body.accessCode);
     if (!client) return error("We could not find that client sign-in.", 401);

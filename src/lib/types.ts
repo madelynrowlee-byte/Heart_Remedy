@@ -99,6 +99,7 @@ export type Booking = {
   paymentSource: string;
   venmoTransactionId: string;
   paidAt: string;
+  paymentSubmitted: boolean;
   packageLabel?: string | null;
 };
 

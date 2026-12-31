@@ -141,6 +141,18 @@ export async function findClientByContact(email: string, phone: string) {
   );
 }
 
+export async function findClientByPhone(phone: string) {
+  if (!phone.trim()) return null;
+  const clients = await listClients();
+  return clients.find((client) => phonesMatch(client.phone, phone)) ?? null;
+}
+
+export async function getBookingByCode(code: string) {
+  const db = await getDb();
+  const row = await db.get<Row>("SELECT * FROM bookings WHERE payment_code = ?", [code]);
+  return row ? mapBooking(row) : null;
+}
+
 export async function findClientForLogin(identifier: string, accessCode: string) {
   const clients = await listClients();
   const value = identifier.trim().toLowerCase();

@@ -82,6 +82,22 @@ export function formatDisplayDate(dateStr: string) {
   }).format(new Date(Date.UTC(year, month - 1, day)));
 }
 
+export function formatStartsAtLocal(startsAt: string, timeZone = "America/Denver") {
+  const date = new Date(startsAt);
+  const day = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+    timeZone,
+  }).format(date);
+  const time = new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(date);
+  return `${day} at ${time}`;
+}
+
 export function formatShortDate(dateStr: string) {
   const [year, month, day] = dateStr.split("-").map(Number);
   return new Intl.DateTimeFormat("en-US", {

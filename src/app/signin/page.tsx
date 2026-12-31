@@ -29,10 +29,10 @@ export default function SignInPage() {
     <ClientShell>
       <section className="card mx-auto max-w-lg p-6">
         <h1 className="serif mb-2 text-4xl">Client sign in</h1>
-        <p className="mb-5 muted">Use the email or phone Madelyn has for you, plus the access code from your booking.</p>
+        <p className="mb-5 muted">Use the phone number from your account, plus the access code from your booking.</p>
         <form className="grid gap-4" onSubmit={onSubmit}>
           <label className="field">
-            <span>Email or phone</span>
+            <span>Phone</span>
             <input value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete="username" />
           </label>
           <label className="field">

@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { cutoffStatus, listOpenDates, listSlotsForDate } from "@/lib/availability";
-import { createBooking } from "@/lib/booking";
+import { createBooking, createOrReuseClientAccount, currentClientBooking, markPaymentSubmitted } from "@/lib/booking";
 import { setClientSession, getClientId } from "@/lib/auth";
 import { error, json, readJson } from "@/lib/http";
 import { getDb } from "@/lib/db";
@@ -46,6 +46,35 @@ export async function GET(request: NextRequest) {
     return json({ packageLines: packageRemainingLines(packages), packages });
   }
 
+  if (view === "bookingState") {
+    const signedInId = await getClientId();
+    const client = signedInId ? await getClient(signedInId) : null;
+    if (!client) return json({ client: null, booking: null, packages: [] });
+    const packages = await listPackages(client.id);
+    const current = await currentClientBooking(client);
+    return json({
+      client: { id: client.id, name: client.name, phone: client.phone },
+      packages,
+      packageLines: packageRemainingLines(packages),
+      booking: current
+        ? {
+            id: current.booking.id,
+            status: current.booking.status,
+            paymentSubmitted: current.booking.paymentSubmitted,
+            paymentCode: current.booking.paymentCode,
+            format: current.booking.format,
+            localDate: current.booking.localDate,
+            localTime: current.booking.localTime,
+            startsAt: current.booking.startsAt,
+            serviceId: current.booking.serviceId,
+            serviceName: current.serviceName,
+            amountDueCents: current.amountDueCents,
+            coveredByPackage: current.coveredByPackage,
+          }
+        : null,
+    });
+  }
+
   if (view === "availability") {
     const serviceId = searchParams.get("serviceId") ?? "";
     const service = (await getService(serviceId)) ?? (await listServices())[0];
@@ -71,35 +100,62 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     const body = await readJson<{
-      serviceId: string;
-      date: string;
-      time: string;
-      format: SessionFormat;
-      name: string;
-      email: string;
-      phone: string;
+      action?: string;
+      serviceId?: string;
+      date?: string;
+      time?: string;
+      format?: SessionFormat;
+      name?: string;
+      phone?: string;
       buyNewPackage?: boolean;
-      paymentCode?: string;
+      bookingId?: string;
     }>(request);
+
+    if (body.action === "createAccount") {
+      const result = await createOrReuseClientAccount(String(body.name ?? ""), String(body.phone ?? ""));
+      await setClientSession(result.client.id);
+      return json({
+        ok: true,
+        created: result.created,
+        client: { id: result.client.id, name: result.client.name, phone: result.client.phone },
+      });
+    }
+
+    if (body.action === "paymentSubmitted") {
+      const clientId = await getClientId();
+      if (!clientId) return error("Please set up an account first.", 401);
+      const booking = await markPaymentSubmitted(String(body.bookingId ?? ""), clientId);
+      return json({ ok: true, bookingId: booking.id, paymentSubmitted: true });
+    }
+
     const signedInId = await getClientId();
+    if (!signedInId) return error("Please set up an account first.", 401);
+    const client = await getClient(signedInId);
+    if (!client) return error("Please set up an account first.", 401);
+
     const result = await createBooking({
-      ...body,
-      clientId: signedInId ?? undefined,
+      serviceId: String(body.serviceId ?? ""),
+      date: String(body.date ?? ""),
+      time: String(body.time ?? ""),
+      format: body.format as SessionFormat,
+      name: client.name,
+      email: "",
+      phone: client.phone,
+      clientId: client.id,
       buyNewPackage: Boolean(body.buyNewPackage),
       requirePayment: true,
-      paymentCode: body.paymentCode,
     });
-    await setClientSession(result.client.id);
     return json({
       ok: true,
       bookingId: result.bookingId,
-      accessCode: result.client.accessCode,
       clientName: result.client.name,
       createdClient: result.createdClient,
       usedExistingPackage: result.usedExistingPackage,
       boughtPackage: result.boughtPackage,
       chargeCents: result.chargeCents,
       pending: result.pending,
+      paymentSubmitted: result.paymentSubmitted,
+      coveredByPackage: result.coveredByPackage,
       paymentCode: result.paymentCode,
     });
   } catch (err) {

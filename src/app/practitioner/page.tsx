@@ -6,8 +6,15 @@ import { PractitionerShell } from "@/components/PractitionerShell";
 import { api } from "@/components/api";
 import { useLive } from "@/components/useLive";
 import { formatMoney } from "@/lib/money";
+import { smsHref } from "@/lib/phone";
 import { formatDisplayTime } from "@/lib/time";
 import { Booking, ClientSummary, NotificationItem } from "@/lib/types";
+
+type ConfirmText = {
+  bookingId: string;
+  clientPhone: string;
+  smsBody: string;
+};
 
 type Dashboard = {
   cutoff: { message: string; active: boolean };
@@ -20,6 +27,7 @@ type Dashboard = {
 
 export default function PractitionerDashboardPage() {
   const [data, setData] = useState<Dashboard | null>(null);
+  const [confirmText, setConfirmText] = useState<ConfirmText | null>(null);
 
   const load = useCallback(() => {
     api<Dashboard>("/api/practitioner?view=dashboard").then(setData).catch(() => undefined);
@@ -68,21 +76,28 @@ export default function PractitionerDashboardPage() {
                       {booking.paymentCode ? ` · #${booking.paymentCode}` : ""}
                     </div>
                   </div>
-                  <span className="chip chip-gold">Pending payment</span>
+                  <span className="chip chip-gold">
+                    {booking.paymentSubmitted ? "Payment submitted – awaiting confirmation" : "Pending payment"}
+                  </span>
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     className="btn btn-primary text-sm"
                     type="button"
                     onClick={async () => {
-                      await api("/api/practitioner", {
+                      const confirmed = await api<{ clientPhone: string; smsBody: string }>("/api/practitioner", {
                         method: "POST",
                         body: JSON.stringify({ action: "markPaid", bookingId: booking.id }),
+                      });
+                      setConfirmText({
+                        bookingId: booking.id,
+                        clientPhone: confirmed.clientPhone,
+                        smsBody: confirmed.smsBody,
                       });
                       load();
                     }}
                   >
-                    Mark paid
+                    Confirm
                   </button>
                   <button
                     className="btn btn-secondary text-sm"
@@ -103,6 +118,14 @@ export default function PractitionerDashboardPage() {
           })}
           {!data?.pendingPayments.length ? <p className="muted">No bookings are waiting for payment.</p> : null}
         </div>
+        {confirmText ? (
+          <div className="mt-4 rounded-2xl bg-[var(--cream)] p-4">
+            <p className="mb-3 text-sm">Session confirmed. Text the client from your phone.</p>
+            <a className="btn btn-gold text-sm" href={smsHref(confirmText.clientPhone, confirmText.smsBody)}>
+              Text client
+            </a>
+          </div>
+        ) : null}
       </section>
 
       <section className="card mb-5 p-5">
@@ -126,7 +149,13 @@ export default function PractitionerDashboardPage() {
                       {booking.paymentSource === "Venmo (auto)" ? " · Paid via Venmo (auto)" : ""}
                     </div>
                   </div>
-                  <span className="chip">Open</span>
+                  <span className={`chip ${booking.status === "pending" ? "chip-gold" : ""}`}>
+                    {booking.status === "pending"
+                      ? booking.paymentSubmitted
+                        ? "Awaiting confirmation"
+                        : "Held"
+                      : "Open"}
+                  </span>
                 </Link>
                 <label className="mt-2 flex items-center gap-2 text-sm">
                   <input

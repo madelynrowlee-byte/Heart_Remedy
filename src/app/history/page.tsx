@@ -94,11 +94,19 @@ export default function HistoryPage() {
                 {booking.paymentSource === "Venmo (auto)" ? <div className="mt-1 text-sm">Paid via Venmo (auto)</div> : null}
               </div>
               <span className={`chip ${booking.status === "pending" ? "chip-gold" : "chip-sage"}`}>
-                {booking.status === "pending" ? "Pending payment" : "Scheduled"}
+                {booking.status === "pending"
+                  ? booking.paymentSubmitted
+                    ? "Payment submitted – awaiting confirmation"
+                    : "Pending payment"
+                  : "Scheduled"}
               </span>
             </div>
             {booking.status === "pending" ? (
-              <p className="mb-3 text-sm">Your time is held. Madelyn will confirm once your Venmo payment comes through.</p>
+              <p className="mb-3 text-sm">
+                {booking.paymentSubmitted
+                  ? "Your payment is being processed. You'll receive a text confirmation once your session time and payment have been approved by Madelyn."
+                  : "Your time is held. Madelyn will confirm once your Venmo payment comes through."}
+              </p>
             ) : null}
             {phone ? (
               <a

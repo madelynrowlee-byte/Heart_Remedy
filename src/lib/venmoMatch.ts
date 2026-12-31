@@ -48,6 +48,15 @@ function digestMatches(token: string, digest: string) {
   return timingSafeEqual(incoming, expected);
 }
 
+export function venmoMatchAuthorized(request: NextRequest) {
+  const digest = String(process.env.VENMO_MATCH_KEY_SHA256 ?? "")
+    .trim()
+    .toLowerCase();
+  if (!/^[0-9a-f]{64}$/.test(digest)) return false;
+  const token = bearerToken(request);
+  return Boolean(token && digestMatches(token, digest));
+}
+
 export function guardVenmoMatch(request: NextRequest) {
   if (rateLimited(request)) {
     return json({ status: "rate_limited" }, 429);

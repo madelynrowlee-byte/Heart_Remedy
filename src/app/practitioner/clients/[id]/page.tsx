@@ -7,6 +7,7 @@ import { api } from "@/components/api";
 import { useLive } from "@/components/useLive";
 import { COMMON_EMOTIONS, TRAPPED_EMOTIONS } from "@/lib/emotions";
 import { formatMoney } from "@/lib/money";
+import { smsHref } from "@/lib/phone";
 import { formatDisplayDate, formatDisplayTime } from "@/lib/time";
 import { Booking, ClientSummary, LedgerEntry, Message, PackagePurchase, Service, SessionFormat, SessionRecord } from "@/lib/types";
 
@@ -81,6 +82,7 @@ export default function ClientDetailPage() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteError, setDeleteError] = useState("");
   const [data, setData] = useState<Detail | null>(null);
+  const [confirmText, setConfirmText] = useState<{ clientPhone: string; smsBody: string } | null>(null);
   const [emotions, setEmotions] = useState<string[]>([]);
   const [custom, setCustom] = useState("");
   const [notes, setNotes] = useState("");
@@ -187,28 +189,46 @@ export default function ClientDetailPage() {
 
       <section className="card mb-5 p-5">
         <h2 className="serif mb-3 text-2xl">Bookings</h2>
+        {confirmText ? (
+          <div className="mb-3 rounded-2xl bg-[var(--cream)] p-4">
+            <p className="mb-3 text-sm">Session confirmed. Text the client from your phone.</p>
+            <a className="btn btn-gold text-sm" href={smsHref(confirmText.clientPhone, confirmText.smsBody)}>
+              Text client
+            </a>
+          </div>
+        ) : null}
         {data.bookings.map((booking) => (
           <div key={booking.id} className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/70 px-3 py-3 text-sm">
             <div>
               {formatDisplayDate(booking.localDate)} · {formatDisplayTime(booking.localTime)} ·{" "}
               {booking.format === "phone" ? "Over the Phone" : "In Person"} ·{" "}
-              {booking.status === "pending" ? "Pending payment" : booking.status}
+              {booking.status === "pending"
+                ? booking.paymentSubmitted
+                  ? "Payment submitted – awaiting confirmation"
+                  : "Pending payment"
+                : booking.status}
               {booking.paymentCode ? ` · #${booking.paymentCode}` : ""}
               {booking.packageLabel ? ` · ${booking.packageLabel}` : ""}
               {booking.paymentSource === "Venmo (auto)" ? " · Paid via Venmo (auto)" : ""}
             </div>
             {booking.status === "pending" ? (
               <div className="flex flex-wrap items-center gap-2">
-                <span className="chip chip-gold">Pending payment</span>
+                <span className="chip chip-gold">
+                  {booking.paymentSubmitted ? "Payment submitted – awaiting confirmation" : "Pending payment"}
+                </span>
                 <button
                   className="btn btn-primary text-sm"
                   type="button"
                   onClick={async () => {
-                    await api("/api/practitioner", { method: "POST", body: JSON.stringify({ action: "markPaid", bookingId: booking.id }) });
+                    const confirmed = await api<{ clientPhone: string; smsBody: string }>("/api/practitioner", {
+                      method: "POST",
+                      body: JSON.stringify({ action: "markPaid", bookingId: booking.id }),
+                    });
+                    setConfirmText(confirmed);
                     load();
                   }}
                 >
-                  Mark paid
+                  Confirm
                 </button>
                 <button
                   className="btn btn-secondary text-sm"

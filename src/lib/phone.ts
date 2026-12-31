@@ -26,3 +26,17 @@ export function phonesMatch(a: string, b: string) {
   if (!left || !right) return false;
   return left === right || left.endsWith(right) || right.endsWith(left);
 }
+
+export function isValidClientPhone(phone: string) {
+  const digits = digitsOnly(phone);
+  return digits.length === 10 || (digits.length === 11 && digits.startsWith("1"));
+}
+
+export function normalizePhone(phone: string) {
+  const digits = digitsOnly(phone);
+  const local = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits;
+  if (local.length === 10) {
+    return `(${local.slice(0, 3)}) ${local.slice(3, 6)}-${local.slice(6)}`;
+  }
+  return phone.trim();
+}

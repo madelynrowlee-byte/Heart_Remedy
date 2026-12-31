@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { hashPin, isPractitioner, isWeakPin, pinMustChange } from "@/lib/auth";
 import { cutoffStatus, listSlotsForDate } from "@/lib/availability";
-import { confirmPendingPayment, createBooking } from "@/lib/booking";
+import { confirmBooking, createBooking } from "@/lib/booking";
 import { bumpSync, getDb, getSyncRevision, newId, nowIso, saveUpload, storageStatus } from "@/lib/db";
 import { error, json, readJson } from "@/lib/http";
 import { clearSampleData, seedAll } from "@/lib/seed";
@@ -68,8 +68,10 @@ export async function GET(request: NextRequest) {
       settings,
       cutoff: await cutoffStatus(),
       clients: await clientSummaries(),
-      todayBookings: bookings.filter((booking) => booking.localDate === today && booking.status === "scheduled"),
-      upcoming: bookings.filter((booking) => booking.status === "scheduled").slice(0, 8),
+      todayBookings: bookings.filter(
+        (booking) => booking.localDate === today && (booking.status === "scheduled" || booking.status === "pending"),
+      ),
+      upcoming: bookings.filter((booking) => booking.status === "scheduled" || booking.status === "pending").slice(0, 8),
       pendingPayments: bookings.filter((booking) => booking.status === "pending"),
       notifications: notifications.slice(0, 8),
       unreadNotifications: notifications.filter((item) => !item.readAt).length,
@@ -476,8 +478,8 @@ export async function POST(request: NextRequest) {
     }
 
     if (action === "markPaid") {
-      await confirmPendingPayment(String(body.bookingId));
-      return json({ ok: true });
+      const confirmed = await confirmBooking(String(body.bookingId));
+      return json({ ok: true, ...confirmed });
     }
 
     if (action === "deleteClient") {

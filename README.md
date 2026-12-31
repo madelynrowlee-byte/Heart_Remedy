@@ -21,7 +21,11 @@ If those variables are missing, the live site keeps running on temporary storage
 
 ## Sign in
 
-The practitioner view asks for a passcode and requires a new passcode on first use. Client sign-in uses the email or phone on the client record plus the access code from booking. Demo codes are not shown on the public site.
+The practitioner view asks for a passcode and requires a new passcode on first use. Clients set up booking with a full name and phone number. Returning client sign-in still uses the phone or email on the client record plus the access code. Demo codes are not shown on the public site.
+
+## Booking notifications
+
+Set `NOTIFY_WEBHOOK_URL` and `NOTIFY_WEBHOOK_SIGNING_SECRET` to POST `client.account_created`, `booking.slot_saved`, and `booking.payment_submitted` events. Deliveries are signed with `X-Heart-Remedy-Signature: t=<unix seconds>,v1=<hex HMAC-SHA256(secret, "<t>.<rawBody>")>`. If either variable is missing, the webhook is skipped. Confirmation texts are sent from Madelyn's phone with a prefilled `sms:` link after she confirms a booking.
 
 ## What is included
 
