@@ -44,7 +44,7 @@ type DateInfo = { date: string; slotCount: number; lockedByCutoff: boolean };
 export default function BookPage() {
   const [home, setHome] = useState<HomeData | null>(null);
   const [serviceId, setServiceId] = useState("");
-  const [format, setFormat] = useState<SessionFormat>("phone");
+  const [format, setFormat] = useState<SessionFormat | "">("phone");
   const [dates, setDates] = useState<DateInfo[]>([]);
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -116,12 +116,24 @@ export default function BookPage() {
   }, [email, phone, signedIn]);
 
   useEffect(() => {
-    if (!serviceId) return;
+    if (!serviceId) {
+      setDates([]);
+      setDate("");
+      setSlots([]);
+      setTime("");
+      return;
+    }
+    let cancelled = false;
     api<{ dates: DateInfo[] }>(`/api/public?view=availability&serviceId=${serviceId}`).then((data) => {
+      if (cancelled) return;
       setDates(data.dates);
       const firstOpen = data.dates.find((item) => item.slotCount > 0);
       setDate(firstOpen?.date ?? "");
+      setTime("");
     });
+    return () => {
+      cancelled = true;
+    };
   }, [serviceId]);
 
   useEffect(() => {
@@ -145,20 +157,63 @@ export default function BookPage() {
   useEffect(() => {
     if (!serviceId || !date) {
       setSlots([]);
+      setTime("");
+      setSlotsLoading(false);
       return;
     }
+    let cancelled = false;
     setSlotsLoading(true);
     api<{ slots: Slot[] }>(`/api/public?view=availability&serviceId=${serviceId}&date=${date}`)
       .then((data) => {
+        if (cancelled) return;
         setSlots(data.slots);
         setTime(data.slots[0]?.time ?? "");
       })
-      .finally(() => setSlotsLoading(false));
+      .finally(() => {
+        if (!cancelled) setSlotsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [serviceId, date]);
+
+  function chooseService(nextId: string) {
+    if (serviceId === nextId) {
+      setServiceId("");
+      setBuyNewPackage(false);
+      return;
+    }
+    setServiceId(nextId);
+    setBuyNewPackage(false);
+  }
+
+  function chooseFormat(next: SessionFormat) {
+    setFormat((current) => (current === next ? "" : next));
+  }
+
+  function chooseDate(next: string) {
+    if (date === next) {
+      setDate("");
+      setTime("");
+      setSlots([]);
+      return;
+    }
+    setDate(next);
+  }
+
+  function chooseTime(next: string) {
+    setTime((current) => (current === next ? "" : next));
+  }
+
+  const canSubmit = Boolean(serviceId && format && date && time && name.trim() && (dueCents <= 0 || paymentCode));
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
+    if (!serviceId || !format || !date || !time) {
+      setError("Please choose a session, how to meet, a day, and a time.");
+      return;
+    }
     try {
       const booked = await api<{
         bookingId: string;
@@ -238,10 +293,7 @@ export default function BookPage() {
             <button
               type="button"
               key={item.id}
-              onClick={() => {
-                setServiceId(item.id);
-                setBuyNewPackage(false);
-              }}
+              onClick={() => chooseService(item.id)}
               aria-pressed={serviceId === item.id}
               className={`card choice-card min-w-0 p-4 text-left ${serviceId === item.id ? "choice-card-selected" : ""}`}
             >
@@ -272,7 +324,7 @@ export default function BookPage() {
               type="button"
               aria-pressed={format === "phone"}
               className={`btn ${format === "phone" ? "btn-primary" : "btn-secondary"}`}
-              onClick={() => setFormat("phone")}
+              onClick={() => chooseFormat("phone")}
             >
               {format === "phone" ? "✓ " : ""}Over the Phone
             </button>
@@ -280,7 +332,7 @@ export default function BookPage() {
               type="button"
               aria-pressed={format === "in_person"}
               className={`btn ${format === "in_person" ? "btn-primary" : "btn-secondary"}`}
-              onClick={() => setFormat("in_person")}
+              onClick={() => chooseFormat("in_person")}
             >
               {format === "in_person" ? "✓ " : ""}In Person
             </button>
@@ -315,7 +367,7 @@ export default function BookPage() {
                 type="button"
                 key={item.date}
                 disabled={item.slotCount === 0}
-                onClick={() => setDate(item.date)}
+                onClick={() => chooseDate(item.date)}
                 aria-pressed={date === item.date}
                 className={`choice-card min-w-[7.6rem] rounded-2xl border px-3 py-3 ${
                   date === item.date ? "choice-card-selected" : "border-[var(--line)] bg-white/70"
@@ -333,7 +385,7 @@ export default function BookPage() {
               <button
                 type="button"
                 key={slot.time}
-                onClick={() => setTime(slot.time)}
+                onClick={() => chooseTime(slot.time)}
                 aria-pressed={time === slot.time}
                 className={`btn book-amount text-base ${time === slot.time ? "btn-primary" : "btn-secondary"}`}
               >
@@ -342,7 +394,8 @@ export default function BookPage() {
               </button>
             ))}
             {slotsLoading ? <p className="muted">Loading open times...</p> : null}
-            {!slotsLoading && !slots.length ? <p className="muted">No open times on this day.</p> : null}
+            {!date && !slotsLoading ? <p className="muted">Choose a day to see open times.</p> : null}
+            {date && !slotsLoading && !slots.length ? <p className="muted">No open times on this day.</p> : null}
           </div>
         </div>
 
@@ -387,7 +440,9 @@ export default function BookPage() {
             </p>
           ) : null}
           {error ? <p className="text-sm text-[var(--rose-deep)] md:col-span-2">{error}</p> : null}
-          {dueCents > 0 ? (
+          {!service ? (
+            <p className="text-sm muted md:col-span-2">Choose a session to continue.</p>
+          ) : dueCents > 0 ? (
             <div className="grid gap-3 md:col-span-2">
               <div className="rounded-2xl bg-[var(--cream)] p-4">
                 <div className="label">Amount due</div>
@@ -412,12 +467,12 @@ export default function BookPage() {
               >
                 Pay {formatMoney(dueCents)} on Venmo
               </a>
-              <button className="btn btn-gold w-full" type="submit" disabled={!time || !name.trim() || !paymentCode}>
+              <button className="btn btn-gold w-full" type="submit" disabled={!canSubmit}>
                 I&apos;ve sent payment
               </button>
             </div>
           ) : (
-            <button className="btn btn-primary md:col-span-2" type="submit" disabled={!time}>
+            <button className="btn btn-primary md:col-span-2" type="submit" disabled={!canSubmit}>
               Reserve this time
             </button>
           )}
