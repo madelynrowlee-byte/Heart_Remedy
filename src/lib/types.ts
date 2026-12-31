@@ -95,6 +95,10 @@ export type Booking = {
   createdAt: string;
   updatedAt: string;
   notes: string;
+  paymentCode: string;
+  paymentSource: string;
+  venmoTransactionId: string;
+  paidAt: string;
   packageLabel?: string | null;
 };
 

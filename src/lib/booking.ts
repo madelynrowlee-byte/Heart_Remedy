@@ -26,6 +26,7 @@ export type BookInput = {
   buyNewPackage?: boolean;
   practitionerOverride?: boolean;
   requirePayment?: boolean;
+  paymentCode?: string;
 };
 
 export async function createBooking(input: BookInput) {
@@ -119,12 +120,13 @@ export async function createBooking(input: BookInput) {
     }
 
     const pending = Boolean(input.requirePayment) && chargeCents > 0 && !usedExistingPackage;
+    const paymentCode = pending ? await reservePaymentCode(db, input.paymentCode) : "";
     const bookingId = newId();
     await db.run(
       `INSERT INTO bookings (
         id, client_id, service_id, package_purchase_id, starts_at, ends_at, local_date, local_time,
-        format, status, reminder_offsets, is_sample, created_at, updated_at, notes
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[1440,60,15]', 0, ?, ?, '')`,
+        format, status, reminder_offsets, is_sample, created_at, updated_at, notes, payment_code
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[1440,60,15]', 0, ?, ?, '', ?)`,
       [
         bookingId,
         client.id,
@@ -138,6 +140,7 @@ export async function createBooking(input: BookInput) {
         pending ? "pending" : "scheduled",
         nowIso(),
         nowIso(),
+        paymentCode,
       ],
     );
 
@@ -149,7 +152,7 @@ export async function createBooking(input: BookInput) {
       );
     }
 
-    return { client, bookingId, createdClient, usedExistingPackage, boughtPackage, chargeCents, pending };
+    return { client, bookingId, createdClient, usedExistingPackage, boughtPackage, chargeCents, pending, paymentCode };
   });
 
   await bumpSync();
@@ -157,7 +160,7 @@ export async function createBooking(input: BookInput) {
     kind: result.pending ? "payment" : "booking",
     title: result.pending ? `${result.client.name} sent a booking payment` : `${result.client.name} booked a session`,
     body: result.pending
-      ? `${service.name} on ${input.date} at ${input.time} is held until you mark the Venmo payment paid.`
+      ? `${service.name} on ${input.date} at ${input.time} is held until you mark the Venmo payment paid. Code ${result.paymentCode}.`
       : `${service.name} on ${input.date} at ${input.time} · ${input.format === "phone" ? "Over the Phone" : "In Person"}`,
     clientId: result.client.id,
   });
@@ -173,7 +176,44 @@ export async function createBooking(input: BookInput) {
   return result;
 }
 
-export async function confirmPendingPayment(bookingId: string) {
+export function normalizePaymentCode(value: string | undefined) {
+  return String(value ?? "")
+    .trim()
+    .replace(/^#/, "")
+    .toUpperCase();
+}
+
+export function isPaymentCode(value: string) {
+  return /^HR[A-Z0-9]{4}$/.test(value);
+}
+
+export function makePaymentCode() {
+  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let suffix = "";
+  for (let i = 0; i < 4; i += 1) suffix += alphabet[Math.floor(Math.random() * alphabet.length)];
+  return `HR${suffix}`;
+}
+
+async function reservePaymentCode(db: { get: <T>(sql: string, params?: unknown[]) => Promise<T | undefined> }, requested?: string) {
+  const wanted = normalizePaymentCode(requested);
+  if (wanted) {
+    if (!isPaymentCode(wanted)) throw new Error("That payment code is not valid.");
+    const existing = await db.get<{ id: string }>("SELECT id FROM bookings WHERE payment_code = ?", [wanted]);
+    if (existing) throw new Error("That payment code is already in use. Refresh the payment step and try again.");
+    return wanted;
+  }
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    const code = makePaymentCode();
+    const existing = await db.get<{ id: string }>("SELECT id FROM bookings WHERE payment_code = ?", [code]);
+    if (!existing) return code;
+  }
+  throw new Error("Could not create a payment code.");
+}
+
+export async function confirmPendingPayment(
+  bookingId: string,
+  options?: { source?: string; venmoTransactionId?: string | null; paidAt?: string | null },
+) {
   const db = await getDb();
   const booking = await db.get<{
     id: string;
@@ -208,18 +248,50 @@ export async function confirmPendingPayment(bookingId: string) {
          VALUES (?, ?, 'charge', ?, ?, '', ?, ?, ?)`,
         [newId(), booking.client_id, service.priceCents, description, bookingId, packagePurchaseId, nowIso()],
       );
+      const source = options?.source || "Venmo";
       await tx.run(
         `INSERT INTO ledger (id, client_id, kind, amount_cents, description, method, booking_id, package_purchase_id, created_at)
-         VALUES (?, ?, 'payment', ?, 'Venmo payment confirmed', 'Venmo', ?, ?, ?)`,
-        [newId(), booking.client_id, service.priceCents, bookingId, packagePurchaseId, nowIso()],
+         VALUES (?, ?, 'payment', ?, ?, ?, ?, ?, ?)`,
+        [
+          newId(),
+          booking.client_id,
+          service.priceCents,
+          source === "Venmo (auto)" ? "Venmo payment confirmed automatically" : "Venmo payment confirmed",
+          source,
+          bookingId,
+          packagePurchaseId,
+          options?.paidAt || nowIso(),
+        ],
       );
     }
     await tx.run(
-      "UPDATE bookings SET status = 'scheduled', package_purchase_id = ?, updated_at = ? WHERE id = ? AND status = 'pending'",
-      [packagePurchaseId, nowIso(), bookingId],
+      `UPDATE bookings
+       SET status = 'scheduled', package_purchase_id = ?, payment_source = ?, venmo_transaction_id = ?, paid_at = ?, updated_at = ?
+       WHERE id = ? AND status = 'pending'`,
+      [
+        packagePurchaseId,
+        options?.source || "Venmo",
+        options?.venmoTransactionId || "",
+        options?.paidAt || nowIso(),
+        nowIso(),
+        bookingId,
+      ],
     );
   });
   await bumpSync();
+  const client = await getClient(booking.client_id);
+  await createNotification({
+    kind: "payment",
+    title: `${client?.name ?? "A client"} is confirmed`,
+    body: `${service.name} is confirmed after payment.`,
+    clientId: booking.client_id,
+  });
+  void maybeSendWebhook({
+    type: "payment_confirmed",
+    clientName: client?.name ?? "",
+    bookingId,
+    source: options?.source || "Venmo",
+  });
 }
 
 export async function releasePackageSession(packagePurchaseId: string | null) {

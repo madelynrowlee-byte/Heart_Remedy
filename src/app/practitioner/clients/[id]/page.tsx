@@ -193,7 +193,9 @@ export default function ClientDetailPage() {
               {formatDisplayDate(booking.localDate)} · {formatDisplayTime(booking.localTime)} ·{" "}
               {booking.format === "phone" ? "Over the Phone" : "In Person"} ·{" "}
               {booking.status === "pending" ? "Pending payment" : booking.status}
+              {booking.paymentCode ? ` · #${booking.paymentCode}` : ""}
               {booking.packageLabel ? ` · ${booking.packageLabel}` : ""}
+              {booking.paymentSource === "Venmo (auto)" ? " · Paid via Venmo (auto)" : ""}
             </div>
             {booking.status === "pending" ? (
               <div className="flex flex-wrap items-center gap-2">

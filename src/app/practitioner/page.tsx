@@ -65,6 +65,7 @@ export default function PractitionerDashboardPage() {
                     <div className="text-sm muted">
                       {booking.localDate} · {formatDisplayTime(booking.localTime)} ·{" "}
                       {booking.format === "phone" ? "Phone" : "In person"}
+                      {booking.paymentCode ? ` · #${booking.paymentCode}` : ""}
                     </div>
                   </div>
                   <span className="chip chip-gold">Pending payment</span>
@@ -122,6 +123,7 @@ export default function PractitionerDashboardPage() {
                     <div className="text-sm muted">
                       {booking.localDate} · {formatDisplayTime(booking.localTime)} · {booking.format === "phone" ? "Phone" : "In person"}
                       {booking.packageLabel ? ` · ${booking.packageLabel}` : ""}
+                      {booking.paymentSource === "Venmo (auto)" ? " · Paid via Venmo (auto)" : ""}
                     </div>
                   </div>
                   <span className="chip">Open</span>

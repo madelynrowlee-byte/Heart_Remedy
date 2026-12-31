@@ -351,6 +351,10 @@ async function migrate(db: Queryable) {
   await addColumn(db, "bookings", "updated_at", "TEXT NOT NULL DEFAULT ''");
   await addColumn(db, "bookings", "notes", "TEXT NOT NULL DEFAULT ''");
   await addColumn(db, "bookings", "reached_out", "INTEGER NOT NULL DEFAULT 0");
+  await addColumn(db, "bookings", "payment_code", "TEXT NOT NULL DEFAULT ''");
+  await addColumn(db, "bookings", "payment_source", "TEXT NOT NULL DEFAULT ''");
+  await addColumn(db, "bookings", "venmo_transaction_id", "TEXT NOT NULL DEFAULT ''");
+  await addColumn(db, "bookings", "paid_at", "TEXT NOT NULL DEFAULT ''");
   await db.run("UPDATE bookings SET updated_at = created_at WHERE updated_at = '' OR updated_at IS NULL");
 
   await db.run(

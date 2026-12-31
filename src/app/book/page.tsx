@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/money";
 import { smsHref } from "@/lib/phone";
 import { formatDisplayDate, formatDisplayTime, formatShortDate } from "@/lib/time";
 import { nextOpenPackage, packageCoversService, packageRemainingLines, packageUseNotice } from "@/lib/packages";
-import { venmoPayUrl } from "@/lib/placeholders";
+import { venmoAppPayUrl, venmoPayUrl } from "@/lib/placeholders";
 import { PackagePurchase, PaymentOption, Service, SessionFormat, Slot } from "@/lib/types";
 
 type HomeData = {
@@ -28,12 +28,15 @@ function amountDue(service: Service | null, packages: PackagePurchase[], buyNewP
   return usesExisting ? 0 : service.priceCents;
 }
 
-function paymentNote(serviceName: string, date: string, time: string) {
+function paymentNote(service: Service, clientName: string, date: string, time: string, code: string) {
   const [, month, day] = date.split("-").map(Number);
   const monthName = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" }).format(
     new Date(Date.UTC(2026, month - 1, day)),
   );
-  return `Heart Remedy – ${serviceName} – ${monthName} ${day} ${formatDisplayTime(time)}`;
+  const label = service.kind === "package" ? `${service.sessionCount} Sessions package` : service.name;
+  const when = service.kind === "package" ? "" : ` - ${monthName} ${day}, ${formatDisplayTime(time)}`;
+  const note = `Heart Remedy - ${label} - ${clientName.trim()}${when} #${code}`;
+  return note.slice(0, 280);
 }
 
 type DateInfo = { date: string; slotCount: number; lockedByCutoff: boolean };
@@ -54,6 +57,7 @@ export default function BookPage() {
   const [signedIn, setSignedIn] = useState(false);
   const [error, setError] = useState("");
   const [slotsLoading, setSlotsLoading] = useState(false);
+  const [paymentCode, setPaymentCode] = useState("");
   const [result, setResult] = useState<{
     bookingId: string;
     accessCode: string;
@@ -71,6 +75,11 @@ export default function BookPage() {
   const dueCents = amountDue(service, packages, buyNewPackage);
   const venmo = home?.profile.paymentOptions?.find((option) => option.id === "venmo");
   const venmoHandle = venmo?.handle || "@Madelyn-Rowley-1";
+  const payNote =
+    service && date && time && name.trim() && paymentCode
+      ? paymentNote(service, name, date, time, paymentCode)
+      : "";
+  const payUrl = payNote ? venmoPayUrl(venmoHandle, dueCents, payNote) : "https://venmo.com/u/Madelyn-Rowley-1";
 
   useEffect(() => {
     api<HomeData>("/api/public?view=home").then((data) => {
@@ -116,6 +125,24 @@ export default function BookPage() {
   }, [serviceId]);
 
   useEffect(() => {
+    if (dueCents <= 0 || !name.trim()) {
+      setPaymentCode("");
+      return;
+    }
+    let cancelled = false;
+    api<{ code: string }>("/api/public?view=paymentCode")
+      .then((data) => {
+        if (!cancelled) setPaymentCode(data.code);
+      })
+      .catch(() => {
+        if (!cancelled) setPaymentCode("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [dueCents, name, serviceId, date, time]);
+
+  useEffect(() => {
     if (!serviceId || !date) {
       setSlots([]);
       return;
@@ -142,7 +169,7 @@ export default function BookPage() {
         pending?: boolean;
       }>("/api/public", {
         method: "POST",
-        body: JSON.stringify({ serviceId, date, time, format, name, email, phone, buyNewPackage }),
+        body: JSON.stringify({ serviceId, date, time, format, name, email, phone, buyNewPackage, paymentCode }),
       });
       setResult(booked);
     } catch (err) {
@@ -366,18 +393,26 @@ export default function BookPage() {
                 <div className="label">Amount due</div>
                 <div className="book-amount text-2xl text-[var(--ink)]">{formatMoney(dueCents)}</div>
                 <p className="mt-1 text-sm muted">Venmo {venmoHandle}</p>
+                {paymentCode ? <p className="mt-1 text-sm">Payment code #{paymentCode}</p> : null}
+                {payNote ? <p className="mt-1 text-sm muted">{payNote}</p> : null}
               </div>
               <a
                 className="btn btn-primary w-full text-base"
-                href={
-                  date && time && service
-                    ? venmoPayUrl(venmoHandle, dueCents, paymentNote(service.name, date, time))
-                    : "https://venmo.com/u/Madelyn-Rowley-1"
-                }
+                href={payUrl}
+                onClick={(event) => {
+                  if (!payNote || !/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) return;
+                  event.preventDefault();
+                  const fallback = window.setTimeout(() => {
+                    window.location.href = payUrl;
+                  }, 900);
+                  const clear = () => window.clearTimeout(fallback);
+                  window.addEventListener("pagehide", clear, { once: true });
+                  window.location.href = venmoAppPayUrl(venmoHandle, dueCents, payNote);
+                }}
               >
                 Pay {formatMoney(dueCents)} on Venmo
               </a>
-              <button className="btn btn-gold w-full" type="submit" disabled={!time || !name.trim()}>
+              <button className="btn btn-gold w-full" type="submit" disabled={!time || !name.trim() || !paymentCode}>
                 I&apos;ve sent payment
               </button>
             </div>

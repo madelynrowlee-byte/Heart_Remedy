@@ -108,6 +108,10 @@ export function mapBooking(row: Row): Booking {
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at || row.created_at),
     notes: String(row.notes ?? ""),
+    paymentCode: String(row.payment_code ?? ""),
+    paymentSource: String(row.payment_source ?? ""),
+    venmoTransactionId: String(row.venmo_transaction_id ?? ""),
+    paidAt: String(row.paid_at ?? ""),
   };
 }
 

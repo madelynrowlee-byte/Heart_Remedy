@@ -81,12 +81,20 @@ export function venmoUsername(handle: string) {
 }
 
 export function venmoPayUrl(handle: string, amountCents: number, note: string) {
+  const amount = (amountCents / 100).toFixed(2);
+  const username = venmoUsername(handle);
+  return `https://venmo.com/${encodeURIComponent(username)}?txn=pay&amount=${encodeURIComponent(amount)}&note=${encodeURIComponent(note)}`;
+}
+
+export function venmoAppPayUrl(handle: string, amountCents: number, note: string) {
+  const amount = (amountCents / 100).toFixed(2);
   const params = new URLSearchParams({
     txn: "pay",
-    amount: (amountCents / 100).toFixed(2),
+    recipients: venmoUsername(handle),
+    amount,
     note,
   });
-  return `https://venmo.com/${encodeURIComponent(venmoUsername(handle))}?${params.toString()}`;
+  return `venmo://paycharge?${params.toString()}`;
 }
 
 export function withDefaultPaymentOptions(options: PaymentOption[]) {

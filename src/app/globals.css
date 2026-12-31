@@ -186,6 +186,34 @@ section {
   resize: vertical;
 }
 
+.client-search {
+  position: relative;
+}
+
+.client-search .input {
+  padding-right: 2.8rem;
+  font-size: 16px;
+}
+
+.client-search-clear {
+  position: absolute;
+  top: 50%;
+  right: 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--rose-deep);
+  font-size: 1.45rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .chip {
   display: inline-flex;
   align-items: center;

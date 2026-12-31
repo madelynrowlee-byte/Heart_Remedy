@@ -91,6 +91,7 @@ export default function HistoryPage() {
                   {formatDisplayTime(booking.localTime)} · {booking.format === "phone" ? "Over the Phone" : "In Person"}
                 </div>
                 {booking.packageLabel ? <div className="mt-1 text-sm">{booking.packageLabel}</div> : null}
+                {booking.paymentSource === "Venmo (auto)" ? <div className="mt-1 text-sm">Paid via Venmo (auto)</div> : null}
               </div>
               <span className={`chip ${booking.status === "pending" ? "chip-gold" : "chip-sage"}`}>
                 {booking.status === "pending" ? "Pending payment" : "Scheduled"}

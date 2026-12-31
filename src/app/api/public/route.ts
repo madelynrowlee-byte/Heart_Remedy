@@ -3,7 +3,9 @@ import { cutoffStatus, listOpenDates, listSlotsForDate } from "@/lib/availabilit
 import { createBooking } from "@/lib/booking";
 import { setClientSession, getClientId } from "@/lib/auth";
 import { error, json, readJson } from "@/lib/http";
+import { getDb } from "@/lib/db";
 import { findClientByContact, getClient, getService, listPackages, listServices, publicProfile } from "@/lib/store";
+import { makePaymentCode } from "@/lib/booking";
 import { packageRemainingLines } from "@/lib/packages";
 import { SessionFormat } from "@/lib/types";
 
@@ -19,6 +21,16 @@ export async function GET(request: NextRequest) {
       services: await listServices(),
       cutoff: await cutoffStatus(),
     });
+  }
+
+  if (view === "paymentCode") {
+    const db = await getDb();
+    for (let attempt = 0; attempt < 8; attempt += 1) {
+      const code = makePaymentCode();
+      const existing = await db.get<{ id: string }>("SELECT id FROM bookings WHERE payment_code = ?", [code]);
+      if (!existing) return json({ code });
+    }
+    return error("Could not create a payment code.");
   }
 
   if (view === "packageBalance") {
@@ -67,6 +79,7 @@ export async function POST(request: NextRequest) {
       email: string;
       phone: string;
       buyNewPackage?: boolean;
+      paymentCode?: string;
     }>(request);
     const signedInId = await getClientId();
     const result = await createBooking({
@@ -74,6 +87,7 @@ export async function POST(request: NextRequest) {
       clientId: signedInId ?? undefined,
       buyNewPackage: Boolean(body.buyNewPackage),
       requirePayment: true,
+      paymentCode: body.paymentCode,
     });
     await setClientSession(result.client.id);
     return json({
@@ -86,6 +100,7 @@ export async function POST(request: NextRequest) {
       boughtPackage: result.boughtPackage,
       chargeCents: result.chargeCents,
       pending: result.pending,
+      paymentCode: result.paymentCode,
     });
   } catch (err) {
     return error(err instanceof Error ? err.message : "Could not book that session.");
